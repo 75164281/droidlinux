@@ -1,0 +1,63 @@
+[
+  {
+    "id": "git",
+    "name": "Git",
+    "desc": "版本控制，几乎所有折腾的第一步",
+    "packages": { "apt": "git", "apk": "git", "pacman": "git", "dnf": "git" }
+  },
+  {
+    "id": "curl",
+    "name": "curl / CA 证书",
+    "desc": "命令行下载工具 + HTTPS 根证书",
+    "packages": { "apt": "curl ca-certificates", "apk": "curl ca-certificates", "pacman": "curl ca-certificates", "dnf": "curl ca-certificates" }
+  },
+  {
+    "id": "python",
+    "name": "Python 3 + pip",
+    "desc": "Python 运行环境与包管理器",
+    "packages": { "apt": "python3 python3-pip python3-venv", "apk": "python3 py3-pip", "pacman": "python python-pip", "dnf": "python3 python3-pip" }
+  },
+  {
+    "id": "node",
+    "name": "Node.js + npm",
+    "desc": "JavaScript 运行环境",
+    "packages": { "apt": "nodejs npm", "apk": "nodejs npm", "pacman": "nodejs npm", "dnf": "nodejs npm" }
+  },
+  {
+    "id": "vim",
+    "name": "Vim",
+    "desc": "终端里的老牌编辑器",
+    "packages": { "apt": "vim", "apk": "vim", "pacman": "vim", "dnf": "vim" }
+  },
+  {
+    "id": "build",
+    "name": "编译工具链",
+    "desc": "gcc / g++ / make，用来编译源码",
+    "packages": { "apt": "build-essential", "apk": "build-base", "pacman": "base-devel", "dnf": "gcc gcc-c++ make" }
+  },
+  {
+    "id": "ssh",
+    "name": "OpenSSH 服务",
+    "desc": "sshd，可以从电脑 SSH 连进手机里的 Linux",
+    "packages": { "apt": "openssh-server", "apk": "openssh", "pacman": "openssh", "dnf": "openssh-server" }
+  },
+  {
+    "id": "tmux",
+    "name": "tmux",
+    "desc": "终端复用，断线不丢会话",
+    "packages": { "apt": "tmux", "apk": "tmux", "pacman": "tmux", "dnf": "tmux" }
+  },
+  {
+    "id": "htop",
+    "name": "htop",
+    "desc": "好看的进程/资源监视器",
+    "packages": { "apt": "htop", "apk": "htop", "pacman": "htop", "dnf": "htop" }
+  },
+  {
+    "id": "codeserver",
+    "name": "code-server",
+    "desc": "网页版 VS Code（官方脚本安装，体积较大）",
+    "packages": {},
+    "extra": "curl -fsSL https://code-server.dev/install.sh | sh"
+  }
+]

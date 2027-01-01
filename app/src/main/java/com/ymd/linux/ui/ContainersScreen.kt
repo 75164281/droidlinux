@@ -1,0 +1,268 @@
+package com.ymd.linux.ui
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ymd.linux.core.Container
+import com.ymd.linux.core.Settings
+import com.ymd.linux.core.Store
+import com.ymd.linux.term.TerminalSession
+import com.ymd.linux.ui.theme.Motion
+import com.ymd.linux.ui.theme.LocalDroid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 主界面第 1 栏：容器列表。
+ * 自研风格：连续曲率圆角卡片 + 主题色描边，点卡片进入全屏终端。
+ */
+@Composable
+fun ContainersScreen(
+    onOpen: (Container, Boolean) -> Unit,
+    onGoDistros: () -> Unit,
+    bottomPadding: Dp = 118.dp,
+    modifier: Modifier = Modifier,
+    running: Map<String, TerminalSession> = emptyMap(),
+    onStop: (Container) -> Unit = {},
+    onFloat: (Container) -> Unit = {}
+) {
+    val colors = LocalDroid.current
+    var containers by remember { mutableStateOf<List<Container>>(emptyList()) }
+    var refresh by remember { mutableStateOf(0) }
+    val sizes = remember { mutableStateMapOf<String, Long>() }
+    var renameTarget by remember { mutableStateOf<Container?>(null) }
+    var deleteTarget by remember { mutableStateOf<Container?>(null) }
+    var menuTarget by remember { mutableStateOf<Container?>(null) }
+
+    LaunchedEffect(refresh) {
+        val list = withContext(Dispatchers.IO) { Store.list() }
+        containers = list
+        val map = withContext(Dispatchers.IO) {
+            list.associate { it.id to Store.dirSize(Store.dir(it)) }
+        }
+        sizes.clear()
+        sizes.putAll(map)
+    }
+
+    Box(modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            // 与下载、设置页使用同一套标题栏间距（顶部 8 / 底部 8，右侧给 FPS 留位置）
+            DPageHeader("DroidLinux", "随身 Linux 容器")
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 64.dp + bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+            if (containers.isEmpty()) {
+                item {
+                    DEmptyState(
+                        icon = Icons.Rounded.Terminal,
+                        title = "还没有容器",
+                        desc = "去「下载」挑一个 Linux 发行版，下载解压后就能在这里看到它。",
+                        action = { DButton("去下载系统", onGoDistros) }
+                    )
+                }
+            } else {
+                items(containers, key = { it.id }) { c ->
+                    val rs = running[c.id]?.takeIf { it.state == TerminalSession.State.RUNNING || it.state == TerminalSession.State.STARTING }
+                    ContainerCard(
+                        c = c,
+                        sizeBytes = sizes[c.id] ?: -1L,
+                        session = rs,
+                        onOpen = { onOpen(c, false) },
+                        onStop = { onStop(c) },
+                        onFloat = { onFloat(c) },
+                        onMenu = { menuTarget = c }
+                    )
+                }
+            }
+                item { Spacer(Modifier.height(4.dp)) }
+            }
+        }
+        // 新建按钮：屏幕水平居中、靠下（底部边界线之上），不挡标题栏
+        DButton(
+            text = "新建",
+            onClick = onGoDistros,
+            icon = Icons.Rounded.Add,
+            height = 42.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomPadding + 2.dp)
+        )
+    }
+
+    menuTarget?.let { target ->
+        val showChroot = Settings.state.chrootExperimental
+        DDialog(onDismiss = { menuTarget = null }, title = target.name) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MenuRow("进入终端", Icons.Rounded.Terminal) { menuTarget = null; onOpen(target, false) }
+                if (running.containsKey(target.id)) {
+                    MenuRow("停止运行", Icons.Rounded.Delete, danger = true) { menuTarget = null; onStop(target) }
+                }
+                if (showChroot) {
+                    MenuRow("用 chroot 启动（需 root）", Icons.Rounded.Terminal) { menuTarget = null; onOpen(target, true) }
+                }
+                MenuRow("重命名", Icons.Rounded.Edit) { menuTarget = null; renameTarget = target }
+                MenuRow("删除", Icons.Rounded.Delete, danger = true) { menuTarget = null; deleteTarget = target }
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.name) }
+        DDialog(onDismiss = { renameTarget = null }, title = "重命名容器") {
+            DTextField(value = text, onChange = { text = it }, placeholder = "容器名称")
+            Spacer(Modifier.height(14.dp))
+            DConfirmButtons("保存", onConfirm = {
+                Store.rename(target, text)
+                renameTarget = null
+                refresh++
+            }, onDismiss = { renameTarget = null }, confirmEnabled = text.isNotBlank())
+        }
+    }
+
+    deleteTarget?.let { target ->
+        DDialog(onDismiss = { deleteTarget = null }, title = "删除容器？") {
+            DText("将永久删除「${target.name}」以及里面的所有文件，无法恢复。", size = 13.sp, color = colors.textDim)
+            Spacer(Modifier.height(14.dp))
+            DConfirmButtons("删除", onConfirm = {
+                Store.delete(target)
+                deleteTarget = null
+                refresh++
+            }, onDismiss = { deleteTarget = null }, danger = true)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalDroid.current
+    val shape = squircle(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .glass(shape, colors.surface.copy(alpha = 0.6f), blurRadius = 12.dp, shadowRadius = 4.dp)
+            .then(if (Settings.state.strokeEnabled) Modifier.border(1.dp, colors.outline, shape) else Modifier)
+            .droidClick(onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DIcon(icon, tint = if (danger) colors.error else colors.primary, size = 20.dp)
+        Spacer(Modifier.width(10.dp))
+        DText(text, size = 14.sp, color = if (danger) colors.error else colors.text, weight = androidx.compose.ui.text.font.FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ContainerCard(
+    c: Container,
+    sizeBytes: Long,
+    session: TerminalSession?,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+    onFloat: () -> Unit,
+    onMenu: () -> Unit
+) {
+    val colors = LocalDroid.current
+    val date = remember(c.createdAt) {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(c.createdAt))
+    }
+    val running = session != null
+    var stats by remember { mutableStateOf(0 to 0f) }
+    LaunchedEffect(session) {
+        while (session != null && (session.state == TerminalSession.State.RUNNING || session.state == TerminalSession.State.STARTING)) {
+            stats = session.sampleStats()
+            delay(1000)
+        }
+    }
+    DCard(
+        modifier = Modifier.fillMaxWidth().animateContentSize(Motion.spatial()),
+        onClick = onOpen,
+        contentPadding = PaddingValues(start = 14.dp, top = if (running) 14.dp else 12.dp, bottom = if (running) 14.dp else 12.dp, end = 4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DistroLogoBadge(c.distroId, size = if (running) 46.dp else 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DText(
+                        c.name,
+                        size = if (running) 15.sp else 16.sp,
+                        weight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (running) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier.clip(squircle(8.dp)).background(colors.secondary.copy(alpha = 0.18f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            DText("运行中", size = 10.5.sp, color = colors.secondary, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                DText(
+                    "${c.distroId} · ${c.pkg} · " + (if (sizeBytes >= 0) Store.fmtSize(sizeBytes) else "计算中…"),
+                    size = 12.sp, color = colors.textDim
+                )
+                DText("创建于 $date", size = 11.sp, color = colors.textDim.copy(alpha = 0.7f))
+            }
+            DIconButton(Icons.Rounded.MoreVert, onClick = onMenu, tint = colors.textDim, description = "更多")
+        }
+        if (running && session != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                DText("内存 ${stats.first} MB", size = 11.5.sp, color = colors.textDim)
+                Spacer(Modifier.width(12.dp))
+                DText("CPU ${"%.0f".format(stats.second)}%", size = 11.5.sp, color = colors.textDim)
+                Spacer(Modifier.weight(1f))
+                DChip("悬浮窗", selected = false, onClick = onFloat)
+                Spacer(Modifier.width(6.dp))
+                DChip("停止", selected = true, onClick = onStop)
+            }
+        }
+    }
+}

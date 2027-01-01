@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用名：DroidLinux（包名保持 com.ymd.linux） -->
+    <string name="app_name">DroidLinux</string>
+    <color name="bg">#0D1117</color>
+</resources>
