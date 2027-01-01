@@ -12,93 +12,93 @@
 
 ### DroidLinux 0.0.9 更新内容（11 条）
 
-#### 第 1 条 · 动画修复（全局统一为莫奈配色动画）
+#### 第 1 条 · 动画补全（指定抽屉统一为莫奈配色展开动画）
 
-- 当前大部分场景缺少过渡动画，包括打开容器过渡到终端、设置界面各子选项的切换、打开终端设置颜色选项抽屉等，需要系统修复。
-- 莫奈取色已有动画，终端取色没有，补齐与莫奈取色一致的动画。
-- 「更多系统」展开、下载系统旁的版本展开、终端取色展开都缺少统一动画，补齐并与莫奈配色动画统一。
-- 所有抽屉的展开、收起动画全局统一为莫奈配色那套动画。
+- 补齐目前缺失的过渡动画，包括打开容器并进入终端、设置界面各子项切换、打开终端取色抽屉等。
+- 莫奈取色已有动画，终端取色没有；为终端取色补齐与莫奈取色一致的动画，并用同样的展开动画。
+- 只有「更多系统」展开、下载系统旁的版本展开、终端取色展开这三处统一为莫奈配色的展开动画；不把其他抽屉也统一成莫奈配色动画。
+- 除上述外，所有会改变状态的地方都尽量补上动画，包括但不限于：打开容器、关闭容器；切换容器内工具栏与键盘；信息栏展开与关闭；大页面切换；设置内小页面切换；主题切换过渡等。
 
-#### 第 2 条 · 抽屉样式与交互统一修复
+#### 第 2 条 · 抽屉样式与交互统一
 
-- 终端取色抽屉、选项与莫奈取色抽屉外观样式不一致，统一为同一套样式。
-- 「更多系统」展开、下载系统旁的版本展开、终端取色展开，三者当前的布局与交互不同，统一为同一套展开、弹出抽屉交互与布局。
-- 隔离抽屉内滚动容器的嵌套滚动：内部列表滑到底后不能再带动外层页面滚动。
+- 终端取色抽屉和选项与莫奈取色抽屉外观不一致，统一为同一套样式。
+- 「更多系统」展开、下载系统旁版本展开、终端取色展开三者，在布局和交互上全部统一为同一套展开与弹出抽屉交互；终端取色也应像莫奈取色一样作为弹出式、与界面相关联的抽屉呈现。
+- 隔离抽屉内列表的嵌套滚动：滑到底后，不能继续带着外层页面滚动。
 
 #### 第 3 条 · 悬浮窗修复
 
-- 右上角「×」只关闭悬浮窗，不关闭正在运行的系统会话；当前它直接关闭系统，需要改掉。
-- 支持在悬浮窗四个角或边缘用手势拖动调整大小。
-- 缩到侧边的折叠条改窄，不显示文字，只用一条线表示正在运行中的状态。
-- 悬浮窗里的字号缩到几乎最小。
+- 右上角「×」只关闭悬浮窗，不结束后台正在运行的系统会话；当前它会直接关闭系统，需要修正。
+- 悬浮窗支持在四个角或边缘用手势拖动调整大小。
+- 收缩到侧边的折叠条应更窄，不显示文字，只用一条线表示运行中状态。
+- 悬浮窗内字号缩到几乎最小。
 
 #### 第 4 条 · Fedora 启动修复
 
 - 解决 Fedora 45 启动失败：
+- WARNING: linker: Warning: ".../lib/arm64/libproot.so" has unsupported flags 0x8000081 (ignoring unsupported flags)
 - proot error: '/bin/bash' not found (root = .../rootfs, cwd = /root, $PATH=(null))
 - fatal error: see 'libproot.so --help'
 - [会话已结束，退出码 1]
-- 同时处理 linker 警告：libproot.so has unsupported flags 0x8000081 (ignoring unsupported flags)。
 
 #### 第 5 条 · 下载系统页面与镜像站改造
 
-- 下载系统卡片按钮对调：左边「下载最新版」，右边「版本选择」并带向下展开符号。
-- 展开版本列表后，每项显示该版本大小（MB）。
+- 卡片按钮位置对调：左边「下载最新版」，右边「版本选择」并带向下展开符号。
+- 展开版本列表后每项显示该版本大小（MB）。
 - 版本排序改为最新版在最上面、最老版在最下面，并核实实际读取到的顺序确实是从新到旧。
 - 「更多」里的系统不设置镜像站。
-- 无法读取链接或版本的系统直接不能下载并从列表删除，只保留能够读取到链接和版本的系统；其他系统可通过本地导入。
-- 下载设置取消逐个系统输入镜像站，改成一个「镜像站」总开关：开启时默认用镜像站，关闭时默认用原版；没有镜像站的系统不受影响。
-- 下方新增「编辑镜像站」按钮，打开后可编辑镜像站，主要针对下载主页推荐的几个系统；同时自行查找可用的镜像站并填入默认值。
+- 读不到链接或版本的系统不能下载，并从列表中删除；只保留能读取到链接和版本的系统，其余系统可通过本地导入。
+- 下载设置取消逐系统镜像站输入框，改成「镜像站」总开关：开启时默认使用镜像站，关闭时默认使用原版；没有镜像站的系统不受影响。
+- 下方新增「编辑镜像站」按钮，点开后可编辑镜像站，主要针对下载主页推荐的几个系统；同时自行查找可用镜像站并填入默认值。
 
 #### 第 6 条 · ADB Shell「当前状态自动读取」改为本机实测
 
-- 不再使用现有读取方式，也不能用 ADB 检测，因为未连接 ADB 时检测不出来。
-- 改为本机新建几十个子进程，等待一段时间后观察是否被系统杀掉，以实际结果判断子进程限制状态。
+- 不再用现有读取方式，也不能用 ADB 检测，因为未连接 ADB 时检测不出来。
+- 改为在本机新建几十个子进程，等待一段时间后观察是否被杀，以此实际判断子进程限制状态。
 - 如系统有对应的系统调用接口或 API，也查看并采用可行方案。
 
 #### 第 7 条 · 终端改造
 
-- 底部状态栏只保留：是否正在运行、容器名字、内存；不写帧率，原帧率位置改为内存。
-- 右侧删除「悬浮」、设置、日志开关，改为向上的三角形展开符号。
-- 点击展开时，下方功能栏或屏幕键盘自动隐藏；若键盘处于悬浮状态，可以与展开面板共存。
-- 隐藏后，底部状态栏向上扩大至原工具栏顶部附近位置，面板内显示内存、CPU 占用率等详细运行信息和可滚动的小型实时日志框。
-- 横屏固定分为左右两半：信息栏直接放在左半边上半部分，不占左半边下部工具栏；若打开屏幕键盘或工具栏、键盘处于悬浮，则自动收成左侧一长条，显示当前运行系统与简要信息，下方同样保留展开入口；终端内容布局自动让出空间，不与信息栏重叠。
-- 信息栏实时显示终端大小，即行列数或尺寸；展开和收纳时都显示；收纳状态不显示内存和 FPS，只保留运行系统、简要状态和终端大小等信息。
-- 终端双指缩小可缩得更小，放大上限保持当前大小；每次缩放实时同步终端设置里的字号。
+- 底部状态栏只保留：是否正在运行、容器名字、内存；不写帧率，原来帧率的位置改为内存。
+- 右侧移除「悬浮」、设置、日志开关，改成向上的三角形展开符号。
+- 点击向上展开时，下方功能栏或屏幕键盘自动隐藏；如果键盘处于悬浮状态，可以与展开面板共存。
+- 隐藏后，底部状态栏向上扩大到原工具栏顶部附近的位置，面板内显示内存、CPU 占用率等详细运行信息，以及一个可滚动查看的小型实时日志框。
+- 横屏固定分左右两半：信息栏直接放在左半边上半部分，不占下方工具栏；若打开屏幕键盘，或工具栏、键盘悬浮，则自动收成左侧一长条，显示当前运行系统和简要信息，下方同样保留展开入口；终端内容布局自动让出空间，不与信息栏重叠。
+- 信息栏实时显示终端大小，也就是行列数或尺寸；展开与收纳时都显示；收纳状态不显示内存和 FPS，只保留运行系统、简要状态和终端大小等信息。
+- 双指缩小可缩得更小，放大上限保持不变；每次缩放实时同步终端设置里的字号。
 - 每次缩放后重新计算当前半边区域能容纳多少列 × 多少行，并实时显示该行列尺寸。
 - 横屏下工具栏和键盘再缩小一点，并且两者的长宽或占用范围保持一致。
-- 工具栏也支持悬浮，悬浮时以独立悬浮窗口呈现，窗口内可实时在「工具栏」和「电脑键盘」之间切换。
-- 双指手势：必须有明显张开或捏合动作才触发缩放；双指上滑用于查看之前的内容；双指左滑、右滑切换终端，没有其他终端时不触发切换。
-- 左右滑动切换需在屏幕左右边缘各划定一个触发区，距离按像素设置，且只在屏幕上半部分或上 1/3 区域触发，避免误触。
+- 工具栏也支持悬浮，悬浮时是独立悬浮窗口，窗口内可实时切换「工具栏」或「电脑键盘」。
+- 双指手势：必须有明显张开或捏合动作才触发缩放；双指上滑用于查看之前的内容；双指左滑或右滑切换终端，没有其他终端时不触发切换。
+- 左右滑切换需在屏幕左右各划定一个固定像素范围的触发区，且只在屏幕上半部分或上 1/3 区域触发，避免误触。
 
 #### 第 8 条 · 底部导航栏扩展为 5 个页面
 
-- 在「容器」和「下载」之间新增「桌面」页面，顺序为：容器 → 桌面 → 下载 → …（共 5 项）。
+- 在「容器」和「下载」之间新增「桌面」页面，导航顺序为：容器 → 桌面 → 下载 → …（共 5 项）。
 - 打开「桌面」页面直接显示占位符，提示计划支持 Wayland 图形界面功能，暂时无法使用。
 
 #### 第 9 条 · 包安装与 coreutils 安全校验修复
 
-- 解决 Ubuntu 26.1 安装 fastfetch 时的错误：Security violation: Requested utility 'rm' does not match executable name: /usr/bin/coreutils、rm command for cleanup subprocess failed with exit status 1，导致 dpkg 解包失败和 fastfetch: command not found。
-- 同时解决启动 shell 时的同类错误：Security violation: Requested utility 'dircolors' does not match executable name: /usr/bin/coreutils。
-- 排查 debconf 无法初始化 Dialog、Readline 前端（缺少 Term/ReadLine.pm）并回退到 Teletype 的警告。
-- 处理启动时的 linker 警告：libproot.so has unsupported flags DT_FLAGS_1 0x8000081 (ignoring unsupported flags)。
-- 目标：让 dpkg 与 apt 在调用 rm 等 coreutils 工具时正常执行，不再触发 proot 安全校验错误。
+- 解决 Ubuntu 26.1 安装 fastfetch 时的 Security violation: Requested utility 'rm' does not match executable name: /usr/bin/coreutils 、 rm command for cleanup subprocess failed with exit status 1 ，导致 dpkg 解包失败及 fastfetch: command not found 。
+- 同时解决启动 shell 时的同类错误：Security violation: Requested utility 'dircolors' does not match executable name: /usr/bin/coreutils 。
+- 排查 debconf 无法初始化 Dialog、Readline 前端（缺少 Term/ReadLine.pm ）并回退 Teletype 的警告。
+- 处理启动时的 linker 警告：libproot.so has unsupported flags DT_FLAGS_1 0x8000081 (ignoring unsupported flags) 。
+- 目标：dpkg 与 apt 在调用 rm 等 coreutils 工具时正常执行，不再触发 proot 安全校验错误。
 
 #### 第 10 条 · 界面布局调整
 
-- 标题下方的描述区域只预留两行描述小字的空间，高度按同字号两行计算。
-- 所有界面的标题与描述整体向下沉，顶部多留空白，下沉幅度约等于 3 行描述小字的高度，包括终端与键盘、下载系统、容器、设置等每一个界面。
-- 页面大标题（如「下载系统」这类大字）不要加得太粗，但字号必须再大一点点。
-- 左右边距稍微加大，距离屏幕左右边缘更远一些，哪怕多 10 像素也可以。
+- 标题下方描述区域只预留两行小字描述的高度，按同字号两行计算。
+- 所有界面的标题与描述整体向下沉，顶部多留空白，下沉幅度约等于 3 行描述小字的高度，包括终端与键盘、下载系统、容器、设置等所有界面。
+- 页面大标题（如「下载系统」）不要加得太粗，但字号再大一点点。
+- 左右边距稍微加大，距离屏幕左右边缘更远一些，多 10 像素也可以。
 
-#### 第 11 条 · 「关于」页面大改版 + 自动更新与 GitHub 仓库链接
+#### 第 11 条 · 「关于」页面大改版 + 自动更新收尾
 
-- 左上块展示：应用图标、应用名字、版本号、编译日期与大致时间、作者名字。
-- 右半部分单独开一个圆角矩形区域，一分为二，中间留一点间隔，分成左右两块带间距的子卡片。
+- 左上块展示应用图标、应用名字、版本号、编译日期与大致时间、作者名字。
+- 右半部分单独开一个圆角矩形区域，一分为二，中间留一点间隔。
 - 下方介绍开源信息；实际用到的其他开源项目或组件也要加入，例如 aShellYou（Ashallu）等。
-- 附上 GitHub 仓库链接  https://github.com/75164281/droidlinux/releases ，加一句提示：如果觉得好用，欢迎点一个 Star。
-- 自动更新功能：检测 GitHub Releases 仓库，只要检测到比当前版本更新的版本，就能自动更新。
-- 本项同时作为 0.0.9 版本的更新收尾；完成后整份规划改称更新日志。
+- 附上 GitHub 仓库链接 https://github.com/75164281/droidlinux/releases ，并提示：如果觉得好用，欢迎点一个 Star。
+- 自动更新：检测 GitHub Releases，只要检测到比当前版本更新的版本，就能自动更新。
+- 本项同时作为 0.0.9 的更新收尾；完成后整份规划改称「更新日志」。
 
 ### DroidLinux 0.0.8 完整更新内容（11 条）
 
@@ -565,64 +565,64 @@
 
 ### DroidLinux 0.0.9 Update Notes (11 items)
 
-#### Item 1 · Animation fixes (globally unified to the Monet color-picker animation)
+#### Item 1 · Animation completion (designated drawers unified to the Monet color picker's expand animation)
 
-- Most scenarios currently lack transition animations, including opening a container and transitioning to the terminal, switching between sub-options in Settings, and opening the terminal color options drawer; these need a systematic fix.
-- The Monet color picker already has an animation but the terminal color picker does not; add the same animation to match Monet.
-- Expanding "More systems", the version list next to download systems, and the terminal color picker all lack a unified animation; add and unify them with the Monet color animation.
-- All drawers' expand/collapse animations are globally unified to the Monet color picker's animation.
+- Fill in the currently missing transition animations, including opening a container and entering the terminal, switching between sub-items in Settings, and opening the terminal color picker drawer.
+- The Monet color picker already has an animation but the terminal color picker does not; add the same animation to the terminal color picker and use the same expand animation.
+- Only these three — expanding "More systems", the version list next to download systems, and the terminal color picker — are unified to the Monet color expand animation; do not unify other drawers to the Monet animation.
+- Besides the above, add animations wherever state changes, including but not limited to: opening and closing containers; switching between the toolbar and keyboard inside a container; expanding and closing the info bar; switching top-level pages; switching sub-pages in Settings; theme switch transitions and more.
 
-#### Item 2 · Unified drawer style and interaction fixes
+#### Item 2 · Drawer style and interaction unification
 
-- The terminal color drawer and its options do not match the Monet color drawer's appearance; unify them to one style.
-- The three expansions — "More systems", the version list next to download systems, and the terminal color picker — currently have different layouts and interactions; unify them into one expandable pop-up drawer interaction and layout.
+- The terminal color drawer and its options do not match the Monet color drawer in appearance; unify them to one style.
+- The three — "More systems" expand, the version list next to download systems, and the terminal color picker — are unified in both layout and interaction into one expandable pop-up drawer interaction; the terminal color picker should also appear as a pop-up drawer tied to the interface, like the Monet color picker.
 - Isolate nested scrolling inside drawers: once the inner list reaches its end, it must not drag the outer page to scroll.
 
 #### Item 3 · Floating window fixes
 
-- The "×" in the top-right corner should only close the floating window, not the running system session; currently it shuts the system down directly and must be changed.
-- Support resizing the floating window by dragging its four corners or edges.
-- Make the docked side strip narrower, with no text — just a line indicating a running state.
+- The "×" in the top-right corner should only close the floating window and not end the running system session in the background; currently it shuts the system down directly and must be fixed.
+- The floating window supports resizing by dragging its four corners or edges.
+- The docked side strip should be narrower, with no text — just a line indicating the running state.
 - Shrink the font size inside the floating window to almost the minimum.
 
 #### Item 4 · Fedora startup fix
 
 - Fix Fedora 45 failing to start:
+- WARNING: linker: Warning: ".../lib/arm64/libproot.so" has unsupported flags 0x8000081 (ignoring unsupported flags)
 - proot error: '/bin/bash' not found (root = .../rootfs, cwd = /root, $PATH=(null))
 - fatal error: see 'libproot.so --help'
 - [session ended, exit code 1]
-- Also handle the linker warning: libproot.so has unsupported flags 0x8000081 (ignoring unsupported flags).
 
 #### Item 5 · Download page and mirror site overhaul
 
-- Swap the buttons on download cards: "Download latest" on the left, "Version select" on the right with a downward chevron.
-- After expanding the version list, each entry shows that version's size (MB).
+- Swap the card button positions: "Download latest" on the left, "Version select" with a downward chevron on the right.
+- After expanding the version list, each item shows that version's size (MB).
 - Change version ordering so the newest is at the top and the oldest at the bottom, and verify the actually fetched order is indeed newest to oldest.
 - Systems under "More" do not get mirror sites.
-- Systems whose links or versions cannot be fetched become undownloadable and are removed from the list — keep only those whose links and versions can be read; others can be added via local import.
-- Replace per-system mirror input in Download settings with one master "Mirror" switch: on = use mirrors by default, off = use official sources by default; systems without a mirror are unaffected.
-- Add an "Edit mirrors" button below; opening it lets you edit mirror sites, mainly for the few systems recommended on the download home page; also find available mirrors and fill them in as defaults.
+- Systems whose links or versions cannot be read cannot be downloaded and are removed from the list; keep only systems whose links and versions can be read — the rest can be added via local import.
+- Replace the per-system mirror input boxes in Download settings with one master "Mirror" switch: on = use mirrors by default, off = use official sources by default; systems without a mirror are unaffected.
+- Add an "Edit mirrors" button below; tapping it lets you edit mirror sites, mainly for the few systems recommended on the download home page; also find available mirrors on your own and fill them in as defaults.
 
 #### Item 6 · ADB Shell "auto-read current status" changed to on-device testing
 
 - Drop the existing reading method; ADB detection cannot be used either, because it cannot detect without an ADB connection.
-- Instead, spawn a few dozen child processes locally, wait a while and see whether the system kills them, judging the child-process limit state from the actual result.
+- Instead, spawn a few dozen child processes locally, wait a while and see whether they get killed, judging the child-process limit state from the actual result.
 - If the system offers a corresponding syscall interface or API, check it and adopt it where feasible.
 
 #### Item 7 · Terminal overhaul
 
-- The bottom status bar keeps only: running or not, container name, memory; drop FPS — the former FPS slot now shows memory.
+- The bottom status bar keeps only: running or not, container name, memory; no FPS — the former FPS slot now shows memory.
 - Remove the "Float", settings and log toggles on the right; replace them with an upward-pointing triangle expand icon.
-- On expanding, the bottom function bar or on-screen keyboard hides automatically; if the keyboard is floating, it can coexist with the expanded panel.
-- After hiding, the bottom status bar expands upward to about where the toolbar top used to be, showing detailed runtime info such as memory and CPU usage, plus a scrollable compact live log box.
-- In landscape the screen is split into left and right halves: the info bar sits in the upper part of the left half without taking the lower-left toolbar area; if the on-screen keyboard or toolbar is opened, or the keyboard is floating, it collapses into a narrow strip on the left showing the currently running system and brief info, keeping the expand entry below; the terminal content area makes room automatically and does not overlap the info bar.
+- Tapping the upward expand hides the bottom function bar or on-screen keyboard automatically; if the keyboard is floating, it can coexist with the expanded panel.
+- After hiding, the bottom status bar expands upward to about where the toolbar top used to be; the panel shows detailed runtime info such as memory and CPU usage, plus a scrollable compact live log box.
+- In landscape the screen is split into left and right halves: the info bar sits directly in the upper part of the left half without taking the bottom toolbar; if the on-screen keyboard is opened, or the toolbar or keyboard is floating, it collapses into a narrow strip on the left showing the currently running system and brief info, keeping the expand entry below; the terminal content layout makes room automatically and does not overlap the info bar.
 - The info bar shows the real-time terminal size — columns × rows or dimensions — both expanded and collapsed; in the collapsed state it shows no memory or FPS, keeping only the running system, brief status and terminal size.
-- Two-finger pinch-in can shrink the terminal further; the maximum zoom stays at the current size; each zoom syncs the font size in terminal settings in real time.
+- Two-finger pinch-in can zoom out further; the maximum zoom stays unchanged; each zoom syncs the font size in terminal settings in real time.
 - After each zoom, recompute how many columns × rows fit in the current half-screen area and show that size in real time.
 - In landscape, make the toolbar and keyboard a little smaller, and keep their dimensions / footprint consistent.
-- The toolbar also supports floating: when floating it appears as a standalone floating window that can switch in real time between "toolbar" and "PC keyboard".
-- Two-finger gestures: zoom is only triggered by a clear spread or pinch; two-finger swipe up scrolls back to earlier content; two-finger swipe left/right switches terminals, and does nothing when there is no other terminal.
-- Left/right swipe switching requires a trigger zone at each screen edge, defined in pixels, active only on the upper half or top 1/3 of the screen to avoid accidental triggers.
+- The toolbar also supports floating: when floating it is a standalone floating window that can switch in real time between "toolbar" and "PC keyboard".
+- Two-finger gestures: zoom is only triggered by a clear spread or pinch; two-finger swipe up scrolls back to earlier content; two-finger swipe left or right switches terminals, and does nothing when there is no other terminal.
+- Left/right swipe switching needs a trigger zone of a fixed pixel range at each screen edge, active only on the upper half or top 1/3 of the screen to avoid accidental triggers.
 
 #### Item 8 · Bottom navigation expanded to 5 pages
 
@@ -639,19 +639,19 @@
 
 #### Item 10 · UI layout adjustments
 
-- Reserve only two lines of description text under the title, with the height computed for two lines at the same font size.
+- Reserve only the height of two lines of description text under the title, computed for two lines at the same font size.
 - Shift the title and description down on every page, leaving more top blank space — by about the height of 3 lines of description text — including Terminal & keyboard, Downloads, Containers, Settings and every other page.
 - Do not make page titles (such as "Downloads") too bold, but increase the font size a little.
 - Slightly increase the left/right margins, moving content farther from the screen edges — even 10 px more is fine.
 
-#### Item 11 · "About" page redesign + auto update and GitHub repo link
+#### Item 11 · "About" page redesign + auto update wrap-up
 
 - Top-left block shows: app icon, app name, version number, build date and approximate time, author name.
-- The right half gets its own rounded rectangle area, split into two side-by-side sub-cards with a small gap in between.
+- The right half gets its own rounded rectangle area, split into two with a small gap in between.
 - Below, describe open-source info; also include other open-source projects or components actually used, such as aShellYou (Ashallu) etc.
 - Add the GitHub repo link https://github.com/75164281/droidlinux/releases with a note: if you find it useful, a Star is welcome.
-- Auto update: check the GitHub Releases repo; whenever a version newer than the current one is detected, update automatically.
-- This item also closes the 0.0.9 update; once done the whole plan is renamed to a changelog.
+- Auto update: check GitHub Releases; whenever a version newer than the current one is detected, update automatically.
+- This item also wraps up the 0.0.9 update; once done the whole plan is renamed to "Changelog".
 
 ### DroidLinux 0.0.8 Full Update Notes (11 items)
 
