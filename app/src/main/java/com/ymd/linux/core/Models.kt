@@ -13,8 +13,12 @@ import org.json.JSONObject
 data class VersionOption(
     val label: String,
     val url: String = "",
-    val note: String = ""
-)
+    val note: String = "",
+    val sizeBytes: Long = 0L
+) {
+    val sizeMb: Int get() = if (sizeBytes > 0) ((sizeBytes + 1024L * 1024L - 1) / (1024L * 1024L)).toInt() else 0
+    val sizeText: String get() = if (sizeBytes > 0) "${sizeMb} MB" else ""
+}
 
 /** 一个可下载的 Linux 发行版（来自 assets/catalog.json） */
 data class Distro(

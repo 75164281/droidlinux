@@ -1,5 +1,7 @@
 package com.ymd.linux.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -10,7 +12,7 @@ import kotlin.math.abs
 
 /**
  * 自研主题系统：由强调色种子与辅助色种子推导完整配色。
- * 0.0.8：强调色 / 辅助色分离；饱和度分级（高/中/低），大面积界面使用中低饱和，
+ * 0.0.9：强调色 / 辅助色分离；饱和度分级（高/中/低），大面积界面使用中低饱和，
  * 重要按钮才使用高饱和；边缘描边维持原降饱和值。
  */
 data class DroidColors(
@@ -260,5 +262,28 @@ val LocalDroid = staticCompositionLocalOf { DroidPalette.build(DroidPalette.DEFA
 
 @Composable
 fun DroidTheme(colors: DroidColors, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDroid provides colors, content = content)
+    // 0.0.9：主题/莫奈配色/深浅切换时，所有颜色平滑过渡而不是瞬间跳变
+    @Composable fun anim(c: Color): Color = animateColorAsState(c, tween(300), label = "themeColor").value
+    val animated = colors.copy(
+        primary = anim(colors.primary),
+        onPrimary = anim(colors.onPrimary),
+        secondary = anim(colors.secondary),
+        onSecondary = anim(colors.onSecondary),
+        primaryHigh = anim(colors.primaryHigh),
+        primaryMid = anim(colors.primaryMid),
+        primaryLow = anim(colors.primaryLow),
+        secondaryMid = anim(colors.secondaryMid),
+        secondaryLow = anim(colors.secondaryLow),
+        bg = anim(colors.bg),
+        surface = anim(colors.surface),
+        surfaceHigh = anim(colors.surfaceHigh),
+        surfacePress = anim(colors.surfacePress),
+        text = anim(colors.text),
+        textDim = anim(colors.textDim),
+        outline = anim(colors.outline),
+        outlineStrong = anim(colors.outlineStrong),
+        error = anim(colors.error),
+        glassTint = anim(colors.glassTint)
+    )
+    CompositionLocalProvider(LocalDroid provides animated, content = content)
 }

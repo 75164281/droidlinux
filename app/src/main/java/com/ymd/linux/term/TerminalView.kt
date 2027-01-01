@@ -126,42 +126,97 @@ fun TerminalView(
                 )
             }
             .pointerInput(Unit) {
-                // 双指：捏合缩放字号；双指横向滑动一段距离切换终端（互不抢占）
+                // 0.0.9 双指手势：
+                //  1) 只有明显捏合（两指间距相对起始变化 ≥12%）才进入缩放，避免轻触误缩放；
+                //  2) 双指上滑查看更早的历史输出（手指向上移动 = 历史向上滚出）；
+                //  3) 双指左右滑切换终端：必须从屏幕左/右固定宽度触发区起手，且只在上半屏生效；
+                //     没有其他终端时由上层 onSwipeSwitch 自行忽略。
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
+                    val zoneW = 72.dp.toPx()
+                    val halfW = size.width.toFloat()
+                    val halfH = size.height.toFloat()
+                    val startX = first.position.x
+                    val startY = first.position.y
+                    val inLeftZone = startX <= zoneW
+                    val inRightZone = startX >= halfW - zoneW
+                    val allowSwitch = (inLeftZone || inRightZone) && startY <= halfH * 0.5f
+
+                    var startDist = 0f
                     var lastDist = 0f
-                    var accumDx = 0f
-                    var zoomed = false
-                    var switched = false
+                    var zoomAnchorDist = 0f
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var accumHistory = 0f
+                    var mode = 0 // 0=待判定 1=缩放 2=横向切换 3=上滑历史 4=已触发切换
+                    val zoomStartThreshold = 0.12f
+                    val historyStartPx = 28.dp.toPx()
+                    val switchDistancePx = 90.dp.toPx()
+
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
-                        if (pressed.size >= 2) {
-                            val a = pressed[0].position
-                            val b = pressed[1].position
-                            val dist = kotlin.math.hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()).toFloat()
-                            val avgDx = pressed.map { it.positionChange().x }.average().toFloat()
-                            if (lastDist > 0f && !zoomed && !switched) {
-                                val ratio = dist / lastDist
-                                if (kotlin.math.abs(ratio - 1f) > 0.02f) {
-                                    accumDx = 0f
-                                    onZoom(ratio)
-                                    if (kotlin.math.abs(ratio - 1f) > 0.05f) zoomed = true
+                        if (pressed.size < 2) {
+                            // 双指手势中途抬起一根：结束本次多指判定，不误触发缩放/切换
+                            if (mode != 0 || startDist > 0f) break
+                            continue
+                        }
+                        val a = pressed[0].position
+                        val b = pressed[1].position
+                        val dist = kotlin.math.hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()).toFloat()
+                        val dxAvg = pressed.map { it.positionChange().x }.average().toFloat()
+                        val dyAvg = pressed.map { it.positionChange().y }.average().toFloat()
+                        if (startDist <= 0f) {
+                            startDist = dist.coerceAtLeast(1f)
+                            lastDist = dist.coerceAtLeast(1f)
+                            zoomAnchorDist = lastDist
+                        } else {
+                            totalDx += dxAvg
+                            totalDy += dyAvg
+                            val ratioFromStart = dist / startDist
+                            if (mode == 0) {
+                                if (kotlin.math.abs(ratioFromStart - 1f) >= zoomStartThreshold) {
+                                    mode = 1
+                                    zoomAnchorDist = lastDist
+                                } else if (allowSwitch && kotlin.math.abs(totalDx) >= 36.dp.toPx() && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.35f) {
+                                    mode = 2
+                                } else if (totalDy <= -historyStartPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.15f) {
+                                    mode = 3
+                                    accumHistory = totalDy
                                 }
                             }
-                            if (!zoomed && !switched) {
-                                accumDx += avgDx
-                                if (kotlin.math.abs(accumDx) > 90.dp.toPx()) {
-                                    onSwipeSwitch(if (accumDx < 0) 1 else -1)
-                                    switched = true
+                            when (mode) {
+                                1 -> {
+                                    // 明显缩放后，按相对上一次的增量实时同步字号；小幅抖动(<2dp)忽略
+                                    if (kotlin.math.abs(dist - zoomAnchorDist) >= 2.dp.toPx() && kotlin.math.abs(lastDist) > 0.01f) {
+                                        val step = dist / lastDist
+                                        if (kotlin.math.abs(step - 1f) > 0.003f) {
+                                            onZoom(step)
+                                            zoomAnchorDist = dist
+                                        }
+                                    }
                                 }
+                                2 -> {
+                                    if (kotlin.math.abs(totalDx) >= switchDistancePx) {
+                                        // 左滑（dx<0）切到下一个，右滑切到上一个
+                                        onSwipeSwitch(if (totalDx < 0f) 1 else -1)
+                                        mode = 4
+                                    }
+                                }
+                                3 -> {
+                                    accumHistory += dyAvg
+                                    // 手指向上（dy<0）=> 查看更早历史 => scrollBy 正数
+                                    while (accumHistory <= -cellH) {
+                                        emulator.scrollBy(1)
+                                        accumHistory += cellH
+                                    }
+                                }
+                                else -> {}
                             }
                             lastDist = dist
-                            pressed.forEach { it.consume() }
                         }
-                        // 只要还有手指按着就继续等待；全部抬起后结束
-                        if (event.changes.none { it.pressed }) break
+                        pressed.forEach { it.consume() }
                     }
                 }
             }

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,11 +58,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
@@ -71,7 +74,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -249,6 +256,7 @@ fun DCard(
     radius: Dp = 24.dp,
     bg: Color? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    monetProgress: Float = 0f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalDroid.current
@@ -287,8 +295,20 @@ fun DCard(
             )
         )
     )
+    if (monetProgress > 0f) {
+        m = m.clip(shape).background(
+            Brush.verticalGradient(
+                listOf(
+                    colors.primary.copy(alpha = 0.11f * monetProgress),
+                    colors.secondary.copy(alpha = 0.075f * monetProgress),
+                    Color.Transparent
+                )
+            )
+        )
+    }
     if (safeStrokeEnabled()) {
-        m = m.border(1.dp, colors.outline, shape)
+        val borderColor = if (monetProgress > 0f) lerp(colors.outline, colors.primary.copy(alpha = 0.72f), monetProgress) else colors.outline
+        m = m.border(1.dp, borderColor, shape)
     }
     if (onClick != null) {
         m = m.clickable(interactionSource = src, indication = null, onClick = onClick)
@@ -525,12 +545,14 @@ fun DCollapsible(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    monet: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalDroid.current
     val arrow by animateFloatAsState(if (expanded) 180f else 0f, Motion.spatial(), label = "accordionArrow")
-    DCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+    val monetProgress by animateFloatAsState(if (expanded && monet) 1f else 0f, Motion.spatial(), label = "monetCard")
+    DCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp), monetProgress = if (monet) monetProgress else 0f) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,14 +581,65 @@ fun DCollapsible(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(Motion.spatial()) + fadeIn(),
-            exit = shrinkVertically(Motion.spatial()) + fadeOut()
+            enter = expandVertically(Motion.spatial()) + fadeIn(tween(180)),
+            exit = shrinkVertically(Motion.spatial()) + fadeOut(tween(140))
         ) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outline.copy(alpha = 0.55f)))
                 Spacer(Modifier.height(12.dp))
                 content()
             }
+        }
+    }
+}
+
+// ============================ 0.0.9 抽屉 / 过渡动画公共组件 ============================
+
+private object ScrollIsolationConnection : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
+    // 内层滚动到边界后把剩余滚动量吃掉，绝不把外层页面带着一起滚
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available
+}
+
+/** 给抽屉内的滚动容器加“嵌套滚动隔离”：滑到底不带动外层页面 */
+fun Modifier.scrollIsolation(): Modifier = this.nestedScroll(ScrollIsolationConnection)
+
+/**
+ * 统一的“莫奈配色展开动画”：更多系统、版本列表、终端取色三处共用。
+ * 展开时高度平滑伸展 + 淡入，同时用主题强调色/辅助色织出柔和的莫奈渐变底色。
+ */
+@Composable
+fun MonetExpandContent(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = LocalDroid.current
+    val progress by animateFloatAsState(if (visible) 1f else 0f, Motion.spatial(), label = "monetExpand")
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(Motion.spatial()) + fadeIn(tween(180)),
+        exit = shrinkVertically(Motion.spatial()) + fadeOut(tween(140)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = 0.25f + 0.75f * progress }
+                .clip(squircle(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            colors.primary.copy(alpha = 0.10f),
+                            colors.secondary.copy(alpha = 0.07f),
+                            colors.surfaceHigh.copy(alpha = 0.20f)
+                        )
+                    )
+                )
+                .padding(contentPadding)
+        ) {
+            Column(Modifier.fillMaxWidth(), content = content)
         }
     }
 }
@@ -977,18 +1050,21 @@ fun DConfirmButtons(
 
 // ============================ 页面头部 / 空状态 ============================
 
-/** 顶部边界固定按「大标题 + 三行描述文字」计算，实际描述不足三行也保留空间 */
+/**
+ * 0.0.9 页面头部：顶部额外留出约 3 行小字高度的空白，让标题整体下沉；
+ * 标题下描述区只预留两行小字空间；大标题不加粗、字号比 0.0.8 再大一点。
+ */
 @Composable
 fun DPageHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     val colors = LocalDroid.current
     Column(
-        modifier.fillMaxWidth().heightIn(min = 116.dp).padding(start = 4.dp, end = 76.dp, top = 8.dp, bottom = 4.dp)
+        modifier.fillMaxWidth().heightIn(min = 136.dp).padding(start = 4.dp, end = 76.dp, top = 56.dp, bottom = 4.dp)
     ) {
-        DText(title, size = 28.sp, weight = FontWeight.ExtraBold, color = colors.text)
+        DText(title, size = 30.sp, weight = FontWeight.SemiBold, color = colors.text)
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(56.dp)) {
+        Box(Modifier.fillMaxWidth().height(36.dp)) {
             if (!subtitle.isNullOrEmpty()) {
-                DText(subtitle, size = 12.5.sp, color = colors.textDim, maxLines = 3, lineHeight = 17.sp)
+                DText(subtitle, size = 12.5.sp, color = colors.textDim, maxLines = 2, lineHeight = 17.sp)
             }
         }
     }

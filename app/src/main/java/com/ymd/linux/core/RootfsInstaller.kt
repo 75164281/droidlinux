@@ -217,7 +217,7 @@ object RootfsInstaller {
             // 不设固定读取超时：慢速下载不被切断（断线由异常触发自动重连）
             c.readTimeout = 0
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "DroidLinux/0.0.8 (Android)")
+            c.setRequestProperty("User-Agent", "DroidLinux/0.0.9 (Android)")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (rangeStart > 0) c.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = c.responseCode
@@ -351,18 +351,22 @@ object RootfsInstaller {
                                 }
                                 e.isSymbolicLink -> {
                                     outFile.parentFile?.mkdirs()
-                                    outFile.delete()
+                                    // 目录已先存在时要递归清掉，否则 delete() 对目录无效，
+                                    // Fedora 的 /bin -> usr/bin 软链接会被静默跳过，最终 /bin/bash 找不到。
+                                    removePath(outFile)
                                     Os.symlink(e.linkName, canon)
                                 }
                                 e.isLink -> {
                                     val target = File(dest, normalize(e.linkName))
                                     outFile.parentFile?.mkdirs()
-                                    outFile.delete()
+                                    removePath(outFile)
                                     try {
                                         Os.link(target.canonicalPath, canon)
                                     } catch (_: Exception) {
                                         try {
-                                            Os.symlink(target.canonicalPath, canon)
+                                            // 回退用 guest 内相对目标，绝不能写宿主绝对路径
+                                            val rel = runCatching { target.relativeTo(outFile.parentFile!!).path }.getOrElse { target.canonicalPath }
+                                            Os.symlink(rel, canon)
                                         } catch (_: Exception) {
                                         }
                                     }
@@ -386,6 +390,16 @@ object RootfsInstaller {
         }
     }
 
+    /** 安全删除已存在的路径：只有真正的目录才递归，软链接只删链接本身 */
+    private fun removePath(f: File) {
+        try {
+            val st = Os.lstat(f.absolutePath)
+            if (android.system.OsConstants.S_ISDIR(st.st_mode)) f.deleteRecursively() else f.delete()
+        } catch (_: Exception) {
+            if (f.isDirectory && !java.nio.file.Files.isSymbolicLink(f.toPath())) f.deleteRecursively() else f.delete()
+        }
+    }
+
     private fun chmod(f: File, mode: Int, fallback: Int) {
         val m = mode and 511
         try {
@@ -396,6 +410,9 @@ object RootfsInstaller {
 
     private fun postSetup(rootfs: File) {
         listOf("dev", "proc", "sys", "tmp", "root", "mnt/shared", "etc").forEach { File(rootfs, it).mkdirs() }
+        // 0.0.9：Fedora 等 merged-usr 发行版确保 /bin、/sbin 能指向 /usr/bin、/usr/sbin。
+        // 之前解压遇到目录冲突时可能留下空的 /bin 目录，导致 /usr/bin/bash 存在但 /bin/bash 找不到。
+        ensureMergedUsr(rootfs)
         try {
             Os.chmod(File(rootfs, "tmp").absolutePath, 511)
         } catch (_: Exception) {
@@ -410,5 +427,34 @@ object RootfsInstaller {
             File(rootfs, "etc/hostname").writeText("droidlinux\n")
         } catch (_: Exception) {
         }
+    }
+
+    private fun ensureMergedUsr(rootfs: File) {
+        fun fixLink(name: String, targetRel: String, testFile: String) {
+            val usrDir = File(rootfs, targetRel)
+            val linkPath = File(rootfs, name)
+            if (!File(usrDir, testFile).exists()) return
+            if (File(linkPath, testFile).exists()) return
+            val isSym = runCatching { java.nio.file.Files.isSymbolicLink(linkPath.toPath()) }.getOrDefault(false)
+            if (isSym) {
+                runCatching { linkPath.delete() }
+            } else if (linkPath.isDirectory) {
+                val children = linkPath.listFiles()?.map { it.name } ?: emptyList()
+                // 空目录或只是不完整目录：优先整体替换为软链接；非空则逐项补链，避免丢文件
+                if (children.isEmpty()) {
+                    runCatching { linkPath.deleteRecursively() }
+                } else {
+                    usrDir.listFiles()?.forEach { f ->
+                        val dst = File(linkPath, f.name)
+                        if (!dst.exists()) runCatching { Os.symlink("../$targetRel/${f.name}", dst.absolutePath) }
+                    }
+                    return
+                }
+            }
+            runCatching { Os.symlink(targetRel, linkPath.absolutePath) }
+        }
+        fixLink("bin", "usr/bin", "bash")
+        fixLink("sbin", "usr/sbin", "fdisk")
+        // Debian/Ubuntu 的非 merged-usr：/usr/bin/bash 不存在，不受影响
     }
 }

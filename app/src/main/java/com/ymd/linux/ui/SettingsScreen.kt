@@ -2,6 +2,12 @@ package com.ymd.linux.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -46,6 +52,10 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
@@ -79,6 +89,9 @@ import com.ymd.linux.core.Container
 import com.ymd.linux.core.Logs
 import com.ymd.linux.core.Runtime
 import com.ymd.linux.core.Settings
+import com.ymd.linux.core.MirrorDefaults
+import com.ymd.linux.core.SubprocessProbe
+import com.ymd.linux.core.Updater
 import com.ymd.linux.core.Store
 import com.ymd.linux.core.ThemeFile
 import com.ymd.linux.ui.theme.DroidPalette
@@ -113,25 +126,40 @@ fun SettingsScreen(
     BackHandler(enabled = page != "root") { page = "root" }
 
     Box(modifier.fillMaxSize()) {
-        when (page) {
-            "appearance" -> AppearancePage(bottomPadding) { page = "root" }
-            "keybar" -> TerminalPage(bottomPadding) { page = "root" }
-            "terminal" -> TerminalPage(bottomPadding) { page = "root" }
-            "download" -> DownloadSettingsPage(bottomPadding) { page = "root" }
-            "adbshell" -> AdbShellPage(bottomPadding) { page = "root" }
-            "storage" -> StoragePage(bottomPadding) { page = "root" }
-            "backup" -> BackupPage(bottomPadding) { page = "root" }
-            "advanced" -> AdvancedPage(bottomPadding) { page = "root" }
-            "logs" -> LogsPage(bottomPadding) { page = "root" }
-            "about" -> AboutPage(bottomPadding) { page = "root" }
-            else -> SettingsRoot(bottomPadding) { page = it }
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val forward = targetState != "root"
+                if (forward) {
+                    (slideInHorizontally(Motion.spatial()) { it / 3 } + fadeIn()) togetherWith
+                        (slideOutHorizontally(Motion.spatial()) { -it / 4 } + fadeOut())
+                } else {
+                    (slideInHorizontally(Motion.spatial()) { -it / 3 } + fadeIn()) togetherWith
+                        (slideOutHorizontally(Motion.spatial()) { it / 4 } + fadeOut())
+                }
+            },
+            label = "settingsPage"
+        ) { p ->
+            when (p) {
+                "appearance" -> AppearancePage(bottomPadding) { page = "root" }
+                "keybar" -> TerminalPage(bottomPadding) { page = "root" }
+                "terminal" -> TerminalPage(bottomPadding) { page = "root" }
+                "download" -> DownloadSettingsPage(bottomPadding) { page = "root" }
+                "adbshell" -> AdbShellPage(bottomPadding) { page = "root" }
+                "storage" -> StoragePage(bottomPadding) { page = "root" }
+                "backup" -> BackupPage(bottomPadding) { page = "root" }
+                "advanced" -> AdvancedPage(bottomPadding) { page = "root" }
+                "logs" -> LogsPage(bottomPadding) { page = "root" }
+                "about" -> AboutPage(bottomPadding) { page = "root" }
+                else -> SettingsRoot(bottomPadding) { page = it }
+            }
         }
     }
 }
 
 @Composable
 private fun SettingsRoot(bottomPadding: Dp, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
         DPageHeader("设置", "外观、终端、存储与应用信息")
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -186,17 +214,18 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
 @Composable
 private fun BackHeader(title: String, subtitle: String, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(start = 2.dp, end = 84.dp, top = 8.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 136.dp).padding(start = 16.dp, end = 96.dp, top = 56.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回")
         Spacer(Modifier.width(2.dp))
         Column {
-            DText(title, size = 28.sp, weight = FontWeight.ExtraBold)
+            // 0.0.9：标题不再加粗（ExtraBold -> SemiBold），字号比 0.0.8 稍大一点
+            DText(title, size = 30.sp, weight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            // 顶部边界统一按大标题 + 三行描述计算
-            Box(Modifier.height(54.dp)) {
-                DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = 3, lineHeight = 17.sp)
+            // 描述区只预留两行小字空间
+            Box(Modifier.height(36.dp)) {
+                DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = 2, lineHeight = 17.sp)
             }
         }
     }
@@ -214,7 +243,7 @@ private fun SubPage(
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader(title, subtitle, onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             content()
@@ -428,10 +457,11 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
             title = "莫奈取色",
             subtitle = "${DroidPalette.MONET_PRESETS.size} 组预设 · 每组含强调色 + 对比辅助色（深浅各一套）",
             expanded = monetOpen,
+            monet = true,
             onToggle = { monetOpen = !monetOpen }
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (p in DroidPalette.MONET_PRESETS) {
@@ -570,7 +600,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                 if (dirOpen) {
                     Spacer(Modifier.height(6.dp))
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         for ((idx, label) in GRAD_DIR_LABELS.withIndex()) {
@@ -909,69 +939,118 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val colors = LocalDroid.current
     val s = Settings.state
-    val scope = rememberCoroutineScope()
-    var distros by remember { mutableStateOf<List<com.ymd.linux.core.Distro>>(emptyList()) }
-    val mirrors = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    var editOpen by remember { mutableStateOf(false) }
+    var editList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var editValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val status = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     val testing = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    LaunchedEffect(Unit) {
-        val list = withContext(Dispatchers.IO) { Catalog.distros(ctx) }
-        distros = list
-        for (d in list) mirrors[d.id] = Settings.mirror(d.id)
+    val scope = rememberCoroutineScope()
+
+    fun loadEdit() {
+        val list = runCatching { Catalog.distros(ctx) }.getOrDefault(emptyList())
+            .filter { !it.more }
+            .map { it.id to it.name }
+        editList = list
+        editValues = list.associate { (id, _) -> id to Settings.mirror(id) }
+        status.clear()
+        testing.clear()
     }
-    SubPage("下载设置", "统一设置镜像站、断点续传、自动校验与确认导入", bottomPadding, onBack) {
+
+    SubPage("下载设置", "镜像站总开关、编辑镜像站、断点续传、自动校验与确认导入", bottomPadding, onBack) {
+        Group("镜像站") {
+            SwitchLine("使用镜像站（默认开启）", s.useMirror) { v -> Settings.update { it.copy(useMirror = v) } }
+            Spacer(Modifier.height(4.dp))
+            DText(
+                if (s.useMirror) "已开启：下载主页推荐系统时默认使用镜像站加速；没有镜像站配置的系统自动走原版源。"
+                else "已关闭：全部使用官方原版下载源（原本没有镜像站的系统不受影响）。",
+                size = 11.5.sp, color = colors.textDim
+            )
+            Spacer(Modifier.height(10.dp))
+            DButton(
+                "编辑镜像站",
+                onClick = { loadEdit(); editOpen = true },
+                icon = Icons.Rounded.Edit,
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+                height = 42.dp
+            )
+            Spacer(Modifier.height(6.dp))
+            DText("主要针对下载主页推荐系统；已内置可用公共镜像站默认值，可自行修改。", size = 11.sp, color = colors.textDim)
+        }
         Group("下载行为") {
             SwitchLine("自动校验（下载完成后计算 SHA-256 并校验）", s.autoVerify) { v -> Settings.update { it.copy(autoVerify = v) } }
             SwitchLine("下载完先确认再导入", s.confirmImport) { v -> Settings.update { it.copy(confirmImport = v) } }
             DText("下载支持断点续传与断线自动重连，不设固定超时上限；关闭确认后会直接导入。", size = 11.sp, color = colors.textDim)
         }
-        Group("连接镜像站") {
-            DText("为每个系统单独设置镜像站根地址（替换源站 scheme://host）；留空使用官方源。每次打开系统下载页实时读取版本。", size = 11.sp, color = colors.textDim)
-            Spacer(Modifier.height(8.dp))
-            for (d in distros.sortedBy { it.more }) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        DText(d.name, size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (d.more) DText(if (d.experimental) "更多·实验" else "更多", size = 9.5.sp, color = colors.textDim)
-                        val st = status[d.id]
-                        if (!st.isNullOrBlank()) DText(st, size = 10.sp, color = if (st == "连接成功") colors.primary else colors.error)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DTextField(
-                            value = mirrors[d.id] ?: "",
-                            onChange = { mirrors[d.id] = it; status.remove(d.id) },
-                            placeholder = "https://mirror.example.com",
-                            modifier = Modifier.weight(1f)
-                        )
-                        DChip(if (testing[d.id] == true) "测试中" else "连接", selected = false, onClick = {
-                            val m = (mirrors[d.id] ?: "").trim().trimEnd('/')
-                            if (m.isBlank() || !m.startsWith("http")) { status[d.id] = "地址无效"; return@DChip }
-                            if (testing[d.id] == true) return@DChip
-                            testing[d.id] = true
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val testUrl = if (d.resolver == "lxc") m + "/meta/1.0/index-user" else m
-                                        val c = (java.net.URL(testUrl).openConnection() as java.net.HttpURLConnection)
-                                        c.connectTimeout = 8000; c.readTimeout = 10000
-                                        c.requestMethod = "HEAD"
-                                        c.setRequestProperty("User-Agent", "DroidLinux/0.0.8 (Android)")
-                                        val code = c.responseCode
-                                        c.disconnect()
-                                        code in 200..399
-                                    }.getOrDefault(false)
+    }
+
+    if (editOpen) {
+        DDialog(onDismiss = { editOpen = false }, title = "编辑镜像站") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DText("只列出主页推荐系统；留空表示使用内置默认镜像站。所有地址只接受 http(s):// 开头的完整根地址。", size = 11.sp, color = colors.textDim)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for ((id, name) in editList) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                DText(name, size = 12.5.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                val st = status[id]
+                                if (!st.isNullOrBlank()) {
+                                    DText(st, size = 10.sp, color = if (st == "连接成功") colors.primary else colors.error)
                                 }
-                                testing[d.id] = false
-                                status[d.id] = if (ok) "连接成功" else "连接失败"
                             }
-                        })
-                        DChip("保存", selected = true, onClick = {
-                            Settings.putMirror(d.id, mirrors[d.id] ?: "")
-                            Toast.makeText(ctx, "${d.name} 镜像站已保存", Toast.LENGTH_SHORT).show()
-                        })
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                DTextField(
+                                    value = editValues[id] ?: "",
+                                    onChange = { editValues = editValues + (id to it); status.remove(id) },
+                                    placeholder = MirrorDefaults.mirrorFor(id).ifBlank { "https://mirror.example.com/" },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DChip(if (testing[id] == true) "测试中" else "测试", selected = false, onClick = {
+                                    val m = (editValues[id] ?: "").trim().trimEnd('/')
+                                    if (m.isBlank() || !m.startsWith("http")) { status[id] = "地址无效"; return@DChip }
+                                    if (testing[id] == true) return@DChip
+                                    testing[id] = true
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
+                                                c.connectTimeout = 8000; c.readTimeout = 10000
+                                                c.requestMethod = "HEAD"
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.0.9 (Android)")
+                                                val code = c.responseCode
+                                                c.disconnect()
+                                                code in 200..399
+                                            }.getOrDefault(false)
+                                        }
+                                        testing[id] = false
+                                        status[id] = if (ok) "连接成功" else "连接失败"
+                                    }
+                                })
+                            }
+                        }
                     }
                 }
+                Spacer(Modifier.height(2.dp))
+                DChip("恢复默认值", selected = false, onClick = {
+                    editValues = editList.associate { (id, _) -> id to MirrorDefaults.mirrorFor(id) }
+                    status.clear()
+                })
+                DConfirmButtons("保存镜像站", onConfirm = {
+                        for ((id, _) in editList) {
+                            val v = (editValues[id] ?: "").trim()
+                            if (v.isNotEmpty() && !v.startsWith("http://") && !v.startsWith("https://")) {
+                                Toast.makeText(ctx, "${editList.firstOrNull { it.first == id }?.second ?: id} 地址格式不正确", Toast.LENGTH_SHORT).show()
+                                return@DConfirmButtons
+                            }
+                            Settings.putMirror(id, v)
+                        }
+                        editOpen = false
+                        Toast.makeText(ctx, "镜像站已保存", Toast.LENGTH_SHORT).show()
+                }, onDismiss = { editOpen = false })
             }
         }
     }
@@ -1003,7 +1082,9 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
     var shizukuInstalled by remember { mutableStateOf(false) }
     var wirelessStatus by remember { mutableStateOf("未连接") }
     var shizukuStatus by remember { mutableStateOf("未连接") }
-    var subprocessStatus by remember { mutableStateOf("正在读取…") }
+    var subprocessStatus by remember { mutableStateOf("正在本机实测子进程限制…") }
+    var subprocessDetail by remember { mutableStateOf("") }
+    var probing by remember { mutableStateOf(false) }
     var showWireless by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("192.168.1.100:5555") }
     var pairCode by remember { mutableStateOf("") }
@@ -1017,11 +1098,16 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             true
         }.getOrDefault(false)
         if (shizukuInstalled) shizukuStatus = "已安装，未授权（需在 Shizuku 中授权本应用）"
-        val res = withContext(Dispatchers.IO) {
-            shellExec(arrayOf("/system/bin/sh", "-c", "device_config get activity_manager max_phantom_processes 2>&1; settings get global settings_enable_monitor_phantom_procs 2>&1"))
+        probing = true
+        val res = withContext(Dispatchers.IO) { runCatching { SubprocessProbe.probe(ctx) }.getOrNull() }
+        probing = false
+        if (res != null) {
+            subprocessStatus = res.summary
+            subprocessDetail = res.detail
+        } else {
+            subprocessStatus = "本机实测失败，请重试"
+            subprocessDetail = ""
         }
-        val unlimited = res.contains("2147483647") || res.contains("null") || res.contains("false")
-        subprocessStatus = if (unlimited) "当前：已停止限制子进程（无限）" else "当前：仍受限制\n$res"
     }
 
     SubPage("ADB Shell", "连接无线调试 / Shizuku、子进程设置与临时命令终端", bottomPadding, onBack) {
@@ -1042,9 +1128,25 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             DText("Shizuku：$shizukuStatus", size = 12.sp, color = colors.textDim)
         }
         Group("子进程设置") {
-            DText("当前状态（自动读取）", size = 12.sp, color = colors.textDim)
+            DText("当前状态（本机新建几十个真实子进程后观察存活结果）", size = 12.sp, color = colors.textDim)
             Spacer(Modifier.height(4.dp))
-            DText(subprocessStatus, size = 13.sp, color = colors.text, weight = FontWeight.SemiBold)
+            DText(if (probing) "正在本机实测，约等待 10 秒观察子进程是否被系统杀掉…" else subprocessStatus, size = 13.sp, color = colors.text, weight = FontWeight.SemiBold)
+            if (subprocessDetail.isNotBlank() && !probing) {
+                Spacer(Modifier.height(4.dp))
+                DText(subprocessDetail, size = 11.sp, color = colors.textDim, lineHeight = 16.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            DButton("重新实测", onClick = {
+                if (probing) return@DButton
+                scope.launch {
+                    probing = true
+                    subprocessStatus = "正在本机实测子进程限制…"
+                    val res = withContext(Dispatchers.IO) { runCatching { SubprocessProbe.probe(ctx) }.getOrNull() }
+                    probing = false
+                    if (res != null) { subprocessStatus = res.summary; subprocessDetail = res.detail }
+                    else subprocessStatus = "本机实测失败，请重试"
+                }
+            }, primary = false, height = 38.dp, enabled = !probing)
             Spacer(Modifier.height(10.dp))
             DText("方案一 · Android 14+（开发者选项）", size = 13.sp, weight = FontWeight.Bold, color = colors.primary)
             DText("进入「设置 → 开发者选项」，开启无线调试后，在“后台检查/子进程限制”相关选项中允许本应用后台运行；或执行下方命令解除 phantom 进程限制：", size = 11.5.sp, color = colors.textDim)
@@ -1081,7 +1183,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 260.dp).verticalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 260.dp).verticalScroll(rememberScrollState()).scrollIsolation()
                     .clip(squircle(14.dp)).background(Color(0xFF050807)).padding(10.dp)
             ) {
                 DText(output.ifBlank { "输出会显示在这里…" }, size = 11.5.sp, color = Color(0xFFDDEBDD), family = androidx.compose.ui.text.font.FontFamily.Monospace)
@@ -1164,7 +1266,7 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackHeader("诊断日志", "运行记录与错误排查", onBack)
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             DButton("导出", onClick = {
@@ -1193,39 +1295,208 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
 
 @Composable
 private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     val colors = LocalDroid.current
-    SubPage("关于", "应用信息与开源许可", bottomPadding, onBack) {
-        DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(68.dp).clip(squircle(22.dp)).background(colors.primary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DText(">_", size = 26.sp, color = colors.primary, weight = FontWeight.ExtraBold)
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val upState = Updater.state
+    var lastAutoCheck by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        // 进入关于页自动检查一次；正在下载/已下载时不打断
+        if (upState is Updater.UpdateState.Idle || upState is Updater.UpdateState.UpToDate || upState is Updater.UpdateState.Failed) {
+            Updater.check(ctx, auto = true)
+        }
+    }
+
+    SubPage("关于", "应用信息、自动更新与开源许可", bottomPadding, onBack) {
+        // ---------- 顶部：左侧应用信息块 + 右侧单独圆角矩形（一分为二，中间留间隔） ----------
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            DCard(modifier = Modifier.weight(1.12f), contentPadding = PaddingValues(13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(52.dp).clip(squircle(17.dp)).background(colors.primary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // 使用真实应用图标（不是占位符号）
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            factory = { c ->
+                                android.widget.ImageView(c).apply {
+                                    setImageResource(com.ymd.linux.R.mipmap.ic_launcher)
+                                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                }
+                            },
+                            modifier = Modifier.size(52.dp).clip(squircle(17.dp))
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        DText("DroidLinux", size = 19.sp, weight = FontWeight.Bold, maxLines = 1)
+                        DText("版本 ${BuildConfig.VERSION_NAME}", size = 12.sp, color = colors.primary, weight = FontWeight.SemiBold)
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                DText("DroidLinux", size = 22.sp, weight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(9.dp))
+                DText("编译日期 ${BuildConfig.BUILD_DATE} · ${BuildConfig.BUILD_TIME}", size = 11.sp, color = colors.textDim, maxLines = 1)
                 Spacer(Modifier.height(2.dp))
-                DText("版本 ${BuildConfig.VERSION_NAME}", size = 13.sp, color = colors.primary, weight = FontWeight.SemiBold)
-                Spacer(Modifier.height(2.dp))
-                DText("编译日期 ${BuildConfig.BUILD_DATE}", size = 12.sp, color = colors.textDim)
-                Spacer(Modifier.height(2.dp))
-                DText("作者 YMD", size = 12.sp, color = colors.textDim)
-                Spacer(Modifier.height(10.dp))
-                DText(
-                    "在 Android 手机上用 proot 运行 Linux 容器的小工具：免 root 下载安装各种 Linux 发行版、在原生终端里敲命令、一键安装常用软件，另外提供实验性的 chroot 模式（需 root）。",
-                    size = 13.sp, color = colors.textDim, align = androidx.compose.ui.text.style.TextAlign.Center
-                )
+                DText("作者 YMD", size = 11.sp, color = colors.textDim)
+            }
+            // 右半部分：一个独立圆角矩形，内部一分为二，中间留 8dp 间隔
+            DCard(modifier = Modifier.weight(0.88f), contentPadding = PaddingValues(7.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(108.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // 左半：检查更新 / 安装更新
+                    val tileShape = squircle(16.dp)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(tileShape)
+                            .background(colors.primary.copy(alpha = 0.13f))
+                            .droidClick {
+                                val st = Updater.state
+                                if (st is Updater.UpdateState.Ready) {
+                                    Updater.install(ctx, File(st.file))
+                                } else if (st !is Updater.UpdateState.Checking && st !is Updater.UpdateState.Downloading) {
+                                    Updater.check(ctx, auto = true)
+                                }
+                            }
+                            .padding(horizontal = 5.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        DIcon(Icons.Rounded.SystemUpdate, tint = colors.primary, size = 22.dp)
+                        Spacer(Modifier.height(5.dp))
+                        DText(
+                            when (upState) {
+                                is Updater.UpdateState.Ready -> "安装更新"
+                                is Updater.UpdateState.Downloading -> "更新中"
+                                is Updater.UpdateState.Checking -> "检查中"
+                                else -> "检查更新"
+                            },
+                            size = 11.5.sp, weight = FontWeight.SemiBold, maxLines = 1
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        DText(
+                            when (upState) {
+                                is Updater.UpdateState.Ready -> upState.release.tag
+                                is Updater.UpdateState.Downloading -> "${upState.progress}%"
+                                is Updater.UpdateState.UpToDate -> "已是最新"
+                                is Updater.UpdateState.Checking -> "…"
+                                else -> "GitHub"
+                            },
+                            size = 9.sp, color = colors.textDim, maxLines = 1
+                        )
+                    }
+                    // 右半：GitHub 仓库 / 点 Star
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(tileShape)
+                            .background(colors.secondary.copy(alpha = 0.14f))
+                            .droidClick { runCatching { uriHandler.openUri(Updater.REPO_URL) } }
+                            .padding(horizontal = 5.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        DIcon(Icons.Rounded.Star, tint = colors.secondary, size = 22.dp)
+                        Spacer(Modifier.height(5.dp))
+                        DText("GitHub", size = 11.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                        Spacer(Modifier.height(2.dp))
+                        DText("点个 Star", size = 9.sp, color = colors.textDim, maxLines = 1)
+                    }
+                }
             }
         }
+
+        // ---------- 自动更新状态 ----------
+        DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    DText("自动更新", size = 13.5.sp, weight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    DText(
+                        when (upState) {
+                            is Updater.UpdateState.Idle -> "打开应用后自动检测 GitHub Releases，发现新版本自动下载"
+                            is Updater.UpdateState.Checking -> "正在检查 GitHub 最新版本…"
+                            is Updater.UpdateState.UpToDate -> "当前已是最新版本 ${upState.current}"
+                            is Updater.UpdateState.Downloading -> "发现新版本 ${upState.release.tag}，正在自动下载 ${upState.progress}%"
+                            is Updater.UpdateState.Ready -> "新版本 ${upState.release.tag} 已下载完成，点击「安装更新」即可安装"
+                            is Updater.UpdateState.Failed -> upState.message
+                        },
+                        size = 11.5.sp,
+                        color = when (upState) {
+                            is Updater.UpdateState.Ready -> colors.primary
+                            is Updater.UpdateState.Failed -> colors.error
+                            else -> colors.textDim
+                        }
+                    )
+                }
+                if (upState is Updater.UpdateState.Ready) {
+                    Spacer(Modifier.width(8.dp))
+                    DButton("安装更新", onClick = { Updater.install(ctx, File(upState.file)) }, height = 36.dp)
+                } else if (upState !is Updater.UpdateState.Checking && upState !is Updater.UpdateState.Downloading) {
+                    Spacer(Modifier.width(8.dp))
+                    DChip("检查", selected = false, onClick = { Updater.check(ctx, auto = true) })
+                }
+            }
+            if (upState is Updater.UpdateState.Downloading) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(squircle(8.dp)).background(colors.surfaceHigh)) {
+                    Box(Modifier.fillMaxWidth((upState.progress / 100f).coerceIn(0f, 1f)).height(6.dp).clip(squircle(8.dp)).background(colors.primary))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            DText("检测源：${Updater.RELEASE_URL}", size = 10.sp, color = colors.textDim, maxLines = 2)
+        }
+
+        // ---------- GitHub 仓库与 Star 提示 ----------
+        DCard(
+            onClick = { runCatching { uriHandler.openUri(Updater.REPO_URL) } },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(38.dp).clip(squircle(12.dp)).background(colors.secondary.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) { DIcon(Icons.Rounded.Star, tint = colors.secondary, size = 20.dp) }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    DText("GitHub 仓库", size = 14.sp, weight = FontWeight.SemiBold)
+                    DText("https://github.com/75164281/droidlinux", size = 11.5.sp, color = colors.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    DText("如果觉得好用，欢迎点一个 Star ★", size = 11.5.sp, color = colors.textDim)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(squircle(12.dp)).background(colors.surfaceHigh.copy(alpha = 0.45f))
+                    .droidClick { runCatching { uriHandler.openUri(Updater.RELEASE_URL) } }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DText("Release 更新页面", size = 12.sp, color = colors.text, modifier = Modifier.weight(1f))
+                DText(Updater.RELEASE_URL, size = 10.sp, color = colors.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f))
+            }
+        }
+
+        // ---------- 开源信息 ----------
         DSectionTitle("开源信息")
         DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
             OssRow("AndroidLiquidGlass (backdrop)", "Apache-2.0", "液态玻璃实时模糊、高光、投影", "https://github.com/Kyant0/AndroidLiquidGlass")
-            OssRow("Jetpack Compose", "Apache-2.0", "声明式原生界面", "https://github.com/androidx/androidx")
+            OssRow("Jetpack Compose / Material 3", "Apache-2.0", "声明式原生界面与 Material 组件", "https://github.com/androidx/androidx")
             OssRow("Kotlin", "Apache-2.0", "开发语言", "https://github.com/JetBrains/kotlin")
-            OssRow("Termux proot", "GPL-2.0", "免 root 运行 Linux 容器", "https://github.com/termux/proot")
+            OssRow("Termux proot（本地修补）", "GPL-2.0", "免 root 运行 Linux 容器；0.0.9 修补 /proc/self/exe 与 uutils coreutils 兼容", "https://github.com/termux/proot")
+            OssRow("libandroid-shmem", "Apache-2.0", "proot SysV 共享内存支持", "https://github.com/termux/libandroid-shmem")
+            OssRow("Samba talloc", "LGPL-3.0", "proot 内存分配库", "https://talloc.samba.org/")
             OssRow("Apache Commons Compress", "Apache-2.0", "tar 解压", "https://github.com/apache/commons-compress")
             OssRow("XZ for Java", "Public Domain", "xz 解压", "https://github.com/tukaani-project/xz-java")
+            OssRow("aShell You（Ashallu / DP-Hridayan）", "GPL-3.0", "Material You 终端 / ADB 工具，界面与交互设计参考", "https://github.com/DP-Hridayan/aShellYou")
             OssRow("AndroidX Activity / Core / Lifecycle", "Apache-2.0", "安卓基础库", "https://github.com/androidx/androidx")
         }
     }

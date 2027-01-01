@@ -28,8 +28,8 @@ android {
         minSdk = 26
         // 0.0.4 起 proot 迁到 nativeLibraryDir（只读系统目录），可以按新规升 targetSdk
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.0.8"
+        versionCode = 9
+        versionName = "0.0.9"
 
         // 只打包 64 位 ARM（现在能跑 proot 的基本都是 arm64 设备），APK 体积更小
         ndk {
@@ -41,8 +41,11 @@ android {
             }
         }
         // 把编译日期写进 BuildConfig，设置里的「关于」页面直接显示
-        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val now = Date()
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+        val time = SimpleDateFormat("HH:mm", Locale.US).format(now)
         buildConfigField("String", "BUILD_DATE", "\"$date\"")
+        buildConfigField("String", "BUILD_TIME", "\"$time\"")
     }
 
     externalNativeBuild {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Settings
@@ -81,6 +82,7 @@ import kotlin.math.sign
  */
 enum class DockTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     CONTAINERS("容器", Icons.Rounded.FolderOpen),
+    DESKTOP("桌面", Icons.Rounded.Computer),
     DISTROS("下载", Icons.Rounded.Download),
     SOFTWARE("软件", Icons.Rounded.Apps),
     SETTINGS("设置", Icons.Rounded.Settings)

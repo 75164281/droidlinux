@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** 全局设置（0.0.8）。 */
+/** 全局设置（0.0.9）。 */
 data class AppSettings(
     // ---------- 外观 ----------
     val themeMode: Int = 0,                    // 0 跟随系统 / 1 浅色 / 2 深色
@@ -68,6 +68,7 @@ data class AppSettings(
     val keybarAccent: Boolean = true,
 
     // ---------- 下载 ----------
+    val useMirror: Boolean = true,             // 镜像站总开关：开=默认用镜像站，关=默认用原版
     val downloadMirrors: String = "",          // JSON: {"distroId":"https://mirror.example"}
     val autoVerify: Boolean = true,            // 下载完成后自动校验
     val confirmImport: Boolean = true,         // 校验后再确认导入
@@ -104,7 +105,7 @@ object Settings {
         }
         val storedScrollback = if (migrated) prefs.getInt("termScrollback", d.termScrollback) else -1
 
-        // 0.0.8：旧的 0.0.7 默认 0.68/18 迁移成关闭透明+磨砂的默认状态
+        // 0.0.9：旧的 0.0.7 默认 0.68/18 迁移成关闭透明+磨砂的默认状态
         val migrated8 = prefs.getBoolean("v008Migrated", false)
         val rawAlpha = prefs.getFloat("cardAlpha", d.cardAlpha)
         val rawBlur = prefs.getFloat("cardBlur", d.cardBlur)
@@ -148,7 +149,7 @@ object Settings {
             cardBlur = storedBlur.coerceIn(0f, 40f),
             cardFollowTheme = prefs.getBoolean("cardFollowTheme", d.cardFollowTheme),
             cardColor = prefs.getInt("cardColor", d.cardColor),
-            termFontSize = prefs.getFloat("termFontSize", d.termFontSize).coerceIn(8f, 24f),
+            termFontSize = prefs.getFloat("termFontSize", d.termFontSize).coerceIn(4f, 24f),
             termCursor = prefs.getInt("termCursor", d.termCursor),
             termScrollback = storedScrollback,
             termPalette = prefs.getString("termPalette", d.termPalette) ?: d.termPalette,
@@ -163,6 +164,7 @@ object Settings {
             keybarHidden = prefs.getBoolean("keybarHidden", d.keybarHidden),
             keyStroke = prefs.getBoolean("keyStroke", d.keyStroke),
             keybarAccent = prefs.getBoolean("keybarAccent", d.keybarAccent),
+            useMirror = prefs.getBoolean("useMirror", d.useMirror),
             downloadMirrors = prefs.getString("downloadMirrors", d.downloadMirrors) ?: d.downloadMirrors,
             autoVerify = prefs.getBoolean("autoVerify", d.autoVerify),
             confirmImport = prefs.getBoolean("confirmImport", d.confirmImport),
@@ -203,6 +205,7 @@ object Settings {
                 .putBoolean("showStatusInfo", next.showStatusInfo).putBoolean("detailLog", next.detailLog)
                 .putString("keybarRows", next.keybarRows).putBoolean("keybarHidden", next.keybarHidden)
                 .putBoolean("keyStroke", next.keyStroke).putBoolean("keybarAccent", next.keybarAccent)
+                .putBoolean("useMirror", next.useMirror)
                 .putString("downloadMirrors", next.downloadMirrors)
                 .putBoolean("autoVerify", next.autoVerify).putBoolean("confirmImport", next.confirmImport)
                 .putBoolean("prootNoSeccomp", next.prootNoSeccomp).putBoolean("chrootExperimental", next.chrootExperimental)
@@ -219,7 +222,27 @@ object Settings {
         }
     }
 
+    /** 用户自定义的镜像站；未自定义时返回内置默认值（空白字符串表示官方源） */
     fun mirror(id: String): String = runCatching {
-        org.json.JSONObject(state.downloadMirrors.ifBlank { "{}" }).optString(id, "")
+        val raw = org.json.JSONObject(state.downloadMirrors.ifBlank { "{}" }).optString(id, "").trim().trimEnd('/')
+        raw.ifBlank { MirrorDefaults.mirrorFor(id) }
     }.getOrDefault("")
+
+    /** 当前生效的镜像站（受总开关控制） */
+    fun activeMirror(id: String): String = if (!state.useMirror) "" else mirror(id)
+}
+
+/** 0.0.9：内置可用的公开镜像站默认值（可在「下载设置 → 编辑镜像站」修改） */
+object MirrorDefaults {
+    val mirrors: Map<String, String> = linkedMapOf(
+        "ubuntu" to "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/",
+        "fedora" to "https://mirrors.tuna.tsinghua.edu.cn/fedora/releases/",
+        "alpine" to "https://mirrors.tuna.tsinghua.edu.cn/alpine/",
+        "archarm" to "https://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/os/",
+        "debian" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
+        "opensuse" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
+        "rocky" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
+        "kali" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/"
+    )
+    fun mirrorFor(id: String): String = mirrors[id].orEmpty()
 }

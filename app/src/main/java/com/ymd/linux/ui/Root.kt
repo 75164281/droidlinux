@@ -2,6 +2,10 @@ package com.ymd.linux.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,7 +45,7 @@ import com.ymd.linux.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 /**
- * 0.0.8 根界面：
+ * 0.0.9 根界面：
  *  - 全局缩放（百分比 / 自动适配）+ 应用内三档文字大小（不跟随系统字体）；
  *  - 多后台终端：退出终端只是回到后台，主页卡片显示运行中，可同时开当前页 + 后台悬浮窗；
  *  - 卡片透明/磨砂默认关闭，纯色模式；透明度 0.1s 结算，磨砂按帧率 0.5/1/2s 节流；
@@ -188,15 +192,16 @@ fun DroidRoot() {
                                 modifier = Modifier.fillMaxSize()
                             ) { idx ->
                                 when (idx) {
-                                    0 -> ContainersScreen(
+                                    DockTab.CONTAINERS.ordinal -> ContainersScreen(
                                         onOpen = { c, chroot -> openContainer(c, chroot) },
-                                        onGoDistros = { tabIndex = 1 },
+                                        onGoDistros = { tabIndex = DockTab.DISTROS.ordinal },
                                         bottomPadding = contentBottom,
                                         running = runningMap,
                                         onStop = { c -> stopContainer(c) },
                                         onFloat = { c -> toggleFloatingFor(c) }
                                     )
-                                    1 -> DistrosScreen(
+                                    DockTab.DESKTOP.ordinal -> DesktopScreen(bottomPadding = contentBottom)
+                                    DockTab.DISTROS.ordinal -> DistrosScreen(
                                         onOpenTerminal = { c -> openContainer(c, false) },
                                         bottomPadding = contentBottom,
                                         onOpenDownloadSettings = {
@@ -204,7 +209,7 @@ fun DroidRoot() {
                                             tabIndex = DockTab.SETTINGS.ordinal
                                         }
                                     )
-                                    2 -> Box(Modifier.fillMaxSize())
+                                    DockTab.SOFTWARE.ordinal -> Box(Modifier.fillMaxSize())
                                     else -> SettingsScreen(
                                         bottomPadding = contentBottom,
                                         requestedPage = settingsPageRequest,
@@ -215,32 +220,47 @@ fun DroidRoot() {
                         }
                     }
 
-                    // 当前终端（全屏覆盖）；返回只是进入后台，不结束会话
+                    // 当前终端（全屏覆盖，带打开/关闭/切换动画）；返回只是进入后台，不结束会话
                     val cur = activeSession
-                    if (cur != null) {
-                        val list = orderedSessions()
-                        val idx = list.indexOf(cur)
-                        TerminalScreen(
-                            session = cur,
-                            onClose = {
-                                Logs.i("终端", "终端进入后台：${cur.container.name}")
-                                activeSession = null
-                            },
-                            onOpenSettings = {
-                                activeSession = null
-                                tabIndex = DockTab.SETTINGS.ordinal
-                            },
-                            onStop = {
-                                stopContainer(cur.container)
-                            },
-                            onSwitchPrev = {
-                                if (list.size > 1 && idx >= 0) activeSession = list[(idx - 1 + list.size) % list.size]
-                            },
-                            onSwitchNext = {
-                                if (list.size > 1 && idx >= 0) activeSession = list[(idx + 1) % list.size]
-                            }
-                        )
-                    } else {
+                    AnimatedContent(
+                        targetState = cur,
+                        transitionSpec = {
+                            (fadeIn(tween(220, easing = Motion.EmphasizedDecelerate)) + androidx.compose.animation.scaleIn(
+                                initialScale = 0.97f, animationSpec = tween(240, easing = Motion.EmphasizedDecelerate)
+                            )) togetherWith
+                                (fadeOut(tween(140)) + androidx.compose.animation.scaleOut(
+                                    targetScale = 0.98f, animationSpec = tween(160, easing = Motion.Emphasized)
+                                ))
+                        },
+                        label = "terminalOverlay",
+                        modifier = Modifier.fillMaxSize()
+                    ) { s ->
+                        if (s != null) {
+                            TerminalScreen(
+                                session = s,
+                                onClose = {
+                                    Logs.i("终端", "终端进入后台：${s.container.name}")
+                                    activeSession = null
+                                },
+                                onOpenSettings = {
+                                    activeSession = null
+                                    tabIndex = DockTab.SETTINGS.ordinal
+                                },
+                                onStop = { stopContainer(s.container) },
+                                onSwitchPrev = {
+                                    val list = orderedSessions()
+                                    val i = list.indexOf(s)
+                                    if (list.size > 1 && i >= 0) activeSession = list[(i - 1 + list.size) % list.size]
+                                },
+                                onSwitchNext = {
+                                    val list = orderedSessions()
+                                    val i = list.indexOf(s)
+                                    if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
+                                }
+                            )
+                        }
+                    }
+                    if (cur == null) {
                         // Dock
                         if (isLandscape) {
                             Box(
@@ -280,7 +300,11 @@ fun DroidRoot() {
                             session = fs,
                             allSessions = orderedSessions(),
                             onCycle = { cycleFloating() },
-                            onClose = { stopContainer(fs.container) }
+                            // 0.0.9：悬浮窗右上角 × 只关闭悬浮窗，不结束后台终端会话
+                            onClose = {
+                                Logs.i("终端", "关闭悬浮窗（后台会话继续运行）：${fs.container.name}")
+                                floatingId = null
+                            }
                         )
                     } else if (floatingId != null && fs == null) {
                         floatingId = null

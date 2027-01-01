@@ -598,6 +598,7 @@ int translate_execve_enter(Tracee *tracee)
 	char user_path[PATH_MAX];
 	char host_path[PATH_MAX];
 	char new_exe[PATH_MAX];
+	char requested_path[PATH_MAX];
 	char *raw_path;
 	const char *loader_path;
 	struct execve_proc_exe_state proc_exe;
@@ -623,6 +624,11 @@ int translate_execve_enter(Tracee *tracee)
 	raw_path = talloc_strdup(tracee->ctx, user_path);
 	if (raw_path == NULL)
 		return -ENOMEM;
+	/* 0.0.9：保存调用方请求的绝对路径，用于 uutils coreutils 多调用二进制兼容 */
+	requested_path[0] = '\0';
+	if (raw_path[0] == '/')
+		strncpy(requested_path, raw_path, PATH_MAX - 1);
+	requested_path[PATH_MAX - 1] = '\0';
 
 	status = expand_shebang(tracee, host_path, user_path);
 	if (status < 0)
@@ -650,6 +656,25 @@ int translate_execve_enter(Tracee *tracee)
 	else {
 		strcpy(new_exe, host_path);
 		status = detranslate_path(tracee, new_exe, NULL);
+	}
+	/*
+	 * 0.0.9 uutils coreutils 兼容：
+	 * Ubuntu 26.x 的 rm/dircolors 等是 /usr/bin/coreutils 的硬链接/多调用入口，
+	 * uutils 会比对 argv[0] 与 /proc/self/exe 的 basename。proot 下无论真实硬链接
+	 * 还是 link2symlink 假链接，canonical 路径都可能变成 /usr/bin/coreutils 从而触发
+	 * "Security violation: Requested utility ... does not match executable name"。
+	 * 这里在确认为 coreutils 多调用二进制时，保留调用方传入的绝对可执行路径作为 exe。
+	 */
+	if (status >= 0 && requested_path[0] == '/') {
+		const char *base = strrchr(new_exe, '/');
+		base = base ? base + 1 : new_exe;
+		const char *req_base = strrchr(requested_path, '/');
+		req_base = req_base ? req_base + 1 : requested_path;
+		if (strstr(new_exe, "coreutils") != NULL && strcmp(base, req_base) != 0) {
+			strncpy(new_exe, requested_path, PATH_MAX - 1);
+			new_exe[PATH_MAX - 1] = '\0';
+			status = 0;
+		}
 	}
 	if (status >= 0) {
 		talloc_unlink(tracee, tracee->new_exe);

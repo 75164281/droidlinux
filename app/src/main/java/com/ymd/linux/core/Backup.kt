@@ -65,7 +65,7 @@ object Exports {
 }
 
 /**
- * 备份与导出（0.0.8）：
+ * 备份与导出（0.0.9）：
  *  - 设置备份 JSON 导出到 Download/DroidLinux/backup/；
  *  - 单个容器完整导出为 tar.gz（settings/meta + rootfs 全部文件），可随时通过 SAF 导入恢复为新容器；
  *  - 诊断日志导出到 Download/DroidLinux/log/；
@@ -109,7 +109,7 @@ object Backup {
     fun export(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "DroidLinux")
-        root.put("version", "0.0.8")
+        root.put("version", "0.0.9")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("settings", settingsJson(Settings.state))
         val arr = JSONArray()

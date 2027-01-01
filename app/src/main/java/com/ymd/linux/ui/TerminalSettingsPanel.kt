@@ -103,7 +103,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                 DSlider(
                     value = s.termFontSize,
                     onChange = { v -> Settings.update { it.copy(termFontSize = (v * 10).toInt() / 10f) } },
-                    range = 8f..22f,
+                    range = 4f..24f,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -120,73 +120,64 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
             }
         }
 
-        // ---------------- 配色：点击行弹出纵向滚动列表 ----------------
+        // ---------------- 配色：与「莫奈取色」统一的莫奈配色展开抽屉 ----------------
         DSectionTitle("配色方案")
         val paletteName = TerminalPalettes.presets.firstOrNull { it.first == s.termPalette }?.second ?: "自定义"
         val curStyle = TerminalPalettes.resolve(s, colors)
-        DCard(
-            onClick = { palettePicker = !palettePicker },
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        DCollapsible(
+            title = "终端配色",
+            subtitle = paletteName,
+            expanded = palettePicker,
+            onToggle = { palettePicker = !palettePicker },
+            monet = true,
+            trailing = {
                 Box(
-                    Modifier.size(56.dp, 36.dp).clip(squircle(10.dp)).background(curStyle.bg)
+                    Modifier.size(56.dp, 34.dp).clip(squircle(10.dp)).background(curStyle.bg)
                         .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, squircle(10.dp)) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(curStyle.cursor))
                         Spacer(Modifier.width(5.dp))
-                        DText("Aa", color = curStyle.fg, size = 12.sp, weight = FontWeight.Bold)
+                        DText("Aa", color = curStyle.fg, size = 11.sp, weight = FontWeight.Bold)
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    DText("终端配色", size = 12.sp, color = colors.textDim)
-                    Spacer(Modifier.height(1.dp))
-                    DText(paletteName, size = 15.sp, weight = FontWeight.SemiBold)
-                }
-                DIcon(Icons.Rounded.ChevronRight, tint = colors.textDim, size = 20.dp)
             }
-        }
-        if (palettePicker) {
-            DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for ((id, name) in TerminalPalettes.presets) {
-                        val selected = s.termPalette == id
-                        val st = TerminalPalettes.resolve(s.copy(termPalette = id), colors)
-                        var m = Modifier.fillMaxWidth()
-                        if (selected) m = m.border(1.dp, colors.primary.copy(alpha = 0.7f), squircle(14.dp))
-                        DCard(
-                            onClick = {
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for ((id, name) in TerminalPalettes.presets) {
+                    val selected = s.termPalette == id
+                    val st = TerminalPalettes.resolve(s.copy(termPalette = id), colors)
+                    Row(
+                        Modifier.fillMaxWidth().clip(squircle(13.dp))
+                            .background(if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
+                            .droidClick {
                                 Settings.update { it.copy(termPalette = id) }
                                 palettePicker = false
-                            },
-                            modifier = m,
-                            contentPadding = PaddingValues(9.dp),
-                            radius = 14.dp
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(58.dp, 30.dp).clip(squircle(8.dp)).background(st.bg)
+                                .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, squircle(8.dp)) else Modifier),
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(48.dp, 30.dp).clip(squircle(8.dp)).background(st.bg)
-                                        .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, squircle(8.dp)) else Modifier),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(7.dp).clip(CircleShape).background(st.cursor))
-                                        Spacer(Modifier.width(4.dp))
-                                        DText("Aa", color = st.fg, size = 11.sp, weight = FontWeight.Bold)
-                                    }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                DText(name, size = 13.sp, weight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
-                                if (selected) DText("当前", size = 10.5.sp, color = colors.primary, weight = FontWeight.SemiBold)
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(st.cursor))
+                                Spacer(Modifier.width(5.dp))
+                                DText("Aa", color = st.fg, size = 11.sp, weight = FontWeight.Bold)
                             }
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            DText(name, size = 13.sp, weight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            DText("终端配色", size = 9.5.sp, color = colors.textDim)
+                        }
+                        if (selected) DText("当前", size = 10.5.sp, color = colors.primary, weight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -361,7 +352,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
         val cur = rows.getOrNull(r)?.getOrElse(c) { "" } ?: ""
         var custom by remember(r, c) { mutableStateOf("") }
         DDialog(onDismiss = { editing = null }, title = "第 ${r + 1} 行 · 第 ${c + 1} 格") {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).scrollIsolation(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DChip("留空", selected = cur.isEmpty(), onClick = {
                         val nr = rows.map { it.toMutableList() }

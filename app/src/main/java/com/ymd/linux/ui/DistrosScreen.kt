@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -59,11 +62,12 @@ import com.ymd.linux.core.Settings
 import com.ymd.linux.core.VersionOption
 import com.ymd.linux.core.Versions
 import com.ymd.linux.ui.theme.LocalDroid
+import com.ymd.linux.ui.theme.Motion
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * 下载系统（0.0.8）：
+ * 下载系统（0.0.9）：
  *  - 主页直接展示 11 个系统（原 7 个 + Manjaro ARM、Deepin、openSUSE、Rocky Linux）；
  *  - 其余第一批 / 第二批实验性收进页面底部「更多」，主页不预加载、不实时获取；
  *  - 点开具体系统下载页后才实时获取版本列表；
@@ -121,8 +125,8 @@ fun DistrosScreen(
         scope.launch {
             val vs = Versions.fetch(d)
             versions[d.id] = vs
-            // 默认选中最新版（列表已按从最老到最新排序，最后一个为最新）
-            selected[d.id] = vs.lastOrNull() ?: VersionOption("", "", "")
+            // 默认选中最新版（0.0.9 列表已按从最新到最老排序，第一个为最新）
+            selected[d.id] = vs.firstOrNull() ?: VersionOption("", "", "")
             loaded[d.id] = true
             loading[d.id] = false
         }
@@ -195,19 +199,19 @@ fun DistrosScreen(
             onBack = { detail = null },
             onDismissTask = { taskOf(curDetail)?.let { InstallManager.dismiss(ctx, it) } },
             onOpen = { taskOf(curDetail)?.let { onOpenTerminal(it.container) } },
-            onRetry = { install(curDetail, selected[curDetail.id] ?: versions[curDetail.id]?.lastOrNull()) },
+            onRetry = { install(curDetail, selected[curDetail.id] ?: versions[curDetail.id]?.firstOrNull()) },
             bottomPadding = bottomPadding
         )
     } else {
-        Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp)) {
+        Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
             Box(Modifier.fillMaxWidth()) {
-                DPageHeader("下载系统", "主页直显 11 个系统，实时读取官方版本；更多发行版在页面底部")
+                DPageHeader("下载系统", "主页推荐 11 个系统，实时读取版本；更多发行版在页面底部")
                 DIconButton(
                     icon = Icons.Rounded.Settings,
                     onClick = onOpenDownloadSettings,
                     description = "下载设置",
                     tint = colors.textDim,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 2.dp)
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 2.dp)
                 )
             }
             LazyColumn(
@@ -218,7 +222,7 @@ fun DistrosScreen(
                 items(direct.size, key = { direct[it].id }) { i ->
                     val d = direct[i]
                     val vs = versions[d.id] ?: emptyList()
-                    val latest = vs.lastOrNull()
+                    val latest = vs.firstOrNull()
                     DistroCard(
                         d = d,
                         versions = vs,
@@ -236,10 +240,13 @@ fun DistrosScreen(
                 }
                 // 页面底部「更多」：不实时、不预加载
                 item {
+                    val moreArrow by animateFloatAsState(if (showMoreList) 180f else 0f, Motion.spatial(), label = "moreArrow")
+                    val moreProgress by animateFloatAsState(if (showMoreList) 1f else 0f, Motion.spatial(), label = "moreCard")
                     DCard(
                         onClick = { showMoreList = !showMoreList },
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(14.dp)
+                        contentPadding = PaddingValues(14.dp),
+                        monetProgress = moreProgress
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -250,14 +257,14 @@ fun DistrosScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                DText("更多", size = 15.sp, weight = FontWeight.Bold)
-                                DText("第一批 + 第二批实验性系统（共 ${more.size} 个）· 点开具体系统才实时获取版本", size = 11.5.sp, color = colors.textDim)
+                                DText("更多系统", size = 15.sp, weight = FontWeight.Bold)
+                                DText("共 ${more.size} 个可读取版本的更多发行版 · 点击展开（不设镜像站，点开具体系统才实时获取）", size = 11.5.sp, color = colors.textDim, maxLines = 2)
                             }
+                            DIcon(Icons.Rounded.ExpandMore, contentDescription = if (showMoreList) "收起" else "展开", tint = colors.textDim, size = 22.dp, modifier = Modifier.graphicsLayer { rotationZ = moreArrow })
                         }
-                        if (showMoreList) {
-                            Spacer(Modifier.height(10.dp))
+                        MonetExpandContent(visible = showMoreList, contentPadding = PaddingValues(top = 10.dp)) {
                             Column(
-                                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 for (m in more) {
@@ -370,9 +377,18 @@ private fun DistroCard(
 ) {
     val colors = LocalDroid.current
     var expanded by remember { mutableStateOf(false) }
+    var sized by remember(d.id) { mutableStateOf(versions) }
+    LaunchedEffect(versions) { sized = versions }
+    LaunchedEffect(expanded, versions) {
+        if (expanded && versions.isNotEmpty() && versions.any { it.sizeBytes <= 0L }) {
+            val filled = runCatching { Versions.fillSizes(d, versions) }.getOrDefault(versions)
+            sized = filled
+        }
+    }
     val chosen = selected ?: latest
     val isLatest = chosen == null || latest == null || (chosen.label == latest.label && chosen.url == latest.url)
-    DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, Motion.spatial(), label = "versionArrow")
+    DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), monetProgress = if (expanded) 1f else 0f) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DistroLogoBadge(d.id, size = 44.dp)
             Spacer(Modifier.width(12.dp))
@@ -398,18 +414,17 @@ private fun DistroCard(
                 DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = 2)
             }
         }
-        // 版本抽屉：页内展开、纵向滚动、从最老到最新
-        if (expanded) {
-            Spacer(Modifier.height(8.dp))
+        // 0.0.9 版本抽屉：莫奈配色展开动画 + 嵌套滚动隔离 + 最新在最上/最老在最下 + 显示大小 MB
+        MonetExpandContent(visible = expanded, contentPadding = PaddingValues(top = 8.dp)) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (loading) DText("正在获取版本列表…", size = 11.5.sp, color = colors.textDim)
                 if (!loading && versions.isEmpty()) DText("这个系统暂时没有可用的 ARM64 rootfs", size = 11.5.sp, color = colors.textDim)
-                for ((idx, v) in versions.withIndex()) {
+                for ((idx, v) in sized.withIndex()) {
                     val isSel = chosen?.label == v.label && chosen?.url == v.url
-                    val isNewest = idx == versions.lastIndex
+                    val isNewest = idx == 0
                     Row(
                         Modifier.fillMaxWidth().clip(squircle(12.dp))
                             .background(if (isSel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
@@ -419,6 +434,10 @@ private fun DistroCard(
                     ) {
                         DText(v.label, size = 12.5.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
                         if (v.note.isNotBlank()) DText(v.note, size = 10.sp, color = colors.textDim)
+                        if (v.sizeText.isNotBlank()) {
+                            Spacer(Modifier.width(6.dp))
+                            DText(v.sizeText, size = 10.sp, color = colors.textDim)
+                        }
                         if (isNewest) {
                             Spacer(Modifier.width(6.dp))
                             DText("最新", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold)
@@ -430,7 +449,6 @@ private fun DistroCard(
         Spacer(Modifier.height(10.dp))
         if (task == null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DButton("版本", onClick = { expanded = !expanded; if (versions.isEmpty() && !loading) onOpenDetail() }, primary = false, height = 40.dp)
                 DButton(
                     text = when {
                         loading -> "获取版本中…"
@@ -444,6 +462,25 @@ private fun DistroCard(
                     enabled = chosen != null && !loading && !resolving,
                     modifier = Modifier.weight(1f)
                 )
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(squircle(14.dp))
+                        .background(colors.surfaceHigh.copy(alpha = 0.60f))
+                        .then(if (Settings.state.strokeEnabled) Modifier.border(1.dp, colors.outline, squircle(14.dp)) else Modifier)
+                        .droidClick {
+                            expanded = !expanded
+                            if (versions.isEmpty() && !loading) onOpenDetail()
+                        }
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DText("版本选择", size = 13.sp, color = colors.text, weight = FontWeight.SemiBold, maxLines = 1)
+                    Spacer(Modifier.width(4.dp))
+                    DIcon(Icons.Rounded.ExpandMore, contentDescription = if (expanded) "收起版本" else "展开版本", tint = colors.textDim, size = 19.dp, modifier = Modifier.graphicsLayer { rotationZ = arrow })
+                }
             }
         } else {
             TaskProgress(task, onOpen = onOpen, onDismiss = onDismiss, onRetry = { onInstall(chosen) })
@@ -473,52 +510,66 @@ private fun DistroDetailPage(
     var error by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var finding by remember { mutableStateOf(false) }
-    val latest = versions.lastOrNull()
+    var sized by remember(d.id) { mutableStateOf(versions) }
+    LaunchedEffect(versions) {
+        if (versions.isNotEmpty() && versions.any { it.sizeBytes <= 0L }) {
+            sized = runCatching { Versions.fillSizes(d, versions) }.getOrDefault(versions)
+        } else sized = versions
+    }
+    val latest = versions.firstOrNull()
     val chosen = selected ?: latest
     val isLatest = chosen != null && latest != null && chosen.label == latest.label && chosen.url == latest.url
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp, top = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回", tint = colors.text)
-            DistroLogoBadge(d.id, size = 36.dp)
+            DistroLogoBadge(d.id, size = 38.dp)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                DText(d.name, size = 20.sp, weight = FontWeight.ExtraBold)
-                DText(d.desc, size = 11.5.sp, color = colors.textDim, maxLines = 2)
+                DText(d.name, size = 27.sp, weight = FontWeight.SemiBold)
+                Box(Modifier.height(36.dp)) {
+                    DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = 2, lineHeight = 17.sp)
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             DCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DText("版本列表（实时读取，从最老到最新）", size = 12.5.sp, color = colors.textDim, modifier = Modifier.weight(1f))
+                    DText("版本列表（实时读取，从最新到最老）", size = 12.5.sp, color = colors.textDim, modifier = Modifier.weight(1f))
                     if (loading) DText("获取中…", size = 11.sp, color = colors.primary)
                 }
                 Spacer(Modifier.height(6.dp))
                 if (!loading && versions.isEmpty()) {
                     DText("暂无可用 ARM64 版本（未获取到可启动的 rootfs）", size = 12.sp, color = colors.textDim)
                 } else {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        for ((idx, v) in versions.withIndex()) {
-                            val isSel = chosen?.label == v.label && chosen?.url == v.url
-                            Row(
-                                Modifier.fillMaxWidth().clip(squircle(12.dp))
-                                    .background(if (isSel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
-                                    .droidClick { onSelect(v) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DText(v.label, size = 13.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
-                                if (v.note.isNotBlank()) DText(v.note, size = 10.sp, color = colors.textDim)
-                                if (idx == versions.lastIndex) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(Modifier.clip(squircle(8.dp)).background(colors.secondary.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                        DText("最新", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold)
+                    MonetExpandContent(visible = true, contentPadding = PaddingValues(top = 6.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            for ((idx, v) in sized.withIndex()) {
+                                val isSel = chosen?.label == v.label && chosen?.url == v.url
+                                Row(
+                                    Modifier.fillMaxWidth().clip(squircle(12.dp))
+                                        .background(if (isSel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
+                                        .droidClick { onSelect(v) }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DText(v.label, size = 13.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                                    if (v.note.isNotBlank()) DText(v.note, size = 10.sp, color = colors.textDim)
+                                    if (v.sizeText.isNotBlank()) {
+                                        Spacer(Modifier.width(6.dp))
+                                        DText(v.sizeText, size = 10.sp, color = colors.textDim)
+                                    }
+                                    if (idx == 0) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Box(Modifier.clip(squircle(8.dp)).background(colors.secondary.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                                            DText("最新", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }

@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * 启动参数（0.0.8）：
+ * 启动参数（0.0.9）：
  *  - 不再依赖 guest 内的 /usr/bin/env 做环境清理（Ubuntu 26.10 的 uutils coreutils 会报
  *    "Requested utility 'env' does not match executable name"，Fedora 45 则直接找不到 env）；
  *  - 直接由应用准备干净的环境变量传给 proot，并按 rootfs 实际结构自适应寻找 shell；
@@ -26,18 +26,27 @@ object Runtime {
 
     private val GUEST_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-    private fun existsInRootfs(rootfs: File, path: String): Boolean {
-        val f = File(rootfs, path.removePrefix("/"))
-        if (f.exists()) return true
-        // merged-usr：/bin/xxx 实际是 /usr/bin/xxx
+    /**
+     * 返回 guest 中实际可访问的路径：优先原路径（含 /bin -> usr/bin 等真实软链接），
+     * 否则回退到 merged-usr 对应的 /usr/bin 路径；都不存在返回 null。
+     * 注意：不能只判断 alt 存在就继续使用原路径，否则 /bin 软链接缺失时
+     * Fedora 仍会拿 /bin/bash 去启动 proot 而报 not found。
+     */
+    fun resolveGuestPath(rootfs: File, path: String): String? {
+        if (!path.startsWith("/")) return null
+        val direct = File(rootfs, path.removePrefix("/"))
+        if (direct.exists()) return path
         val alt = when {
-            path.startsWith("/bin/") -> File(rootfs, "usr" + path)
-            path.startsWith("/usr/bin/") -> File(rootfs, path.removePrefix("/usr"))
-            path.startsWith("/sbin/") -> File(rootfs, "usr" + path)
+            path.startsWith("/bin/") -> "usr" + path
+            path.startsWith("/sbin/") -> "usr" + path
+            path.startsWith("/usr/bin/") -> path.removePrefix("/usr")
+            path.startsWith("/usr/sbin/") -> path.removePrefix("/usr")
             else -> null
-        }
-        return alt?.exists() == true
+        } ?: return null
+        return if (File(rootfs, alt.removePrefix("/")).exists()) alt else null
     }
+
+    private fun existsInRootfs(rootfs: File, path: String): Boolean = resolveGuestPath(rootfs, path) != null
 
     /** 根据 rootfs 的实际结构选择可用的 shell，不写死发行版路径 */
     fun resolveShell(rootfs: File, preferred: String? = null): String {
@@ -46,17 +55,10 @@ object Runtime {
         list += SHELL_CANDIDATES
         for (p in list) {
             if (!p.startsWith("/")) continue
-            if (existsInRootfs(rootfs, p)) {
-                // 如果是 merged-usr 且 /bin 不存在，使用真实存在的 /usr/bin 路径
-                val direct = File(rootfs, p.removePrefix("/"))
-                if (direct.exists()) return p
-                val alt = if (p.startsWith("/bin/")) "/usr" + p else if (p.startsWith("/usr/bin/")) p.removePrefix("/usr") else p
-                if (existsInRootfs(rootfs, alt)) return alt
-                return p
-            }
+            resolveGuestPath(rootfs, p)?.let { return it }
         }
         // BusyBox 特例：/bin/busybox 存在但 shell 链接缺失
-        if (existsInRootfs(rootfs, "/bin/busybox")) return "/bin/busybox"
+        resolveGuestPath(rootfs, "/bin/busybox")?.let { return it }
         return preferred?.takeIf { it.startsWith("/") } ?: "/bin/sh"
     }
 
@@ -67,18 +69,22 @@ object Runtime {
         if (command.isEmpty()) return defaultCommand(c)
         val rootfs = Store.rootfs(c)
         val first = command[0]
-        if (first.startsWith("/") && existsInRootfs(rootfs, first)) return command
+        if (first.startsWith("/")) {
+            // 关键修复：/bin/bash 不存在但 /usr/bin/bash 存在时，必须改写成真实路径
+            resolveGuestPath(rootfs, first)?.let { actual ->
+                return if (actual == first) command else listOf(actual) + command.drop(1)
+            }
+        }
         if (!first.startsWith("/")) {
-            // 例如 "bash" / "sh" 这样的裸命令：补全成绝对路径
+            // 例如 "bash" / "sh" 这样的裸命令：补全成 rootfs 里真实存在的绝对路径
             val found = SHELL_CANDIDATES.firstOrNull { it.endsWith("/" + first) && existsInRootfs(rootfs, it) }
             if (found != null) {
-                val actual = if (File(rootfs, found.removePrefix("/")).exists()) found else
-                    if (found.startsWith("/bin/")) "/usr" + found else found
+                val actual = resolveGuestPath(rootfs, found) ?: found
                 return listOf(actual) + command.drop(1)
             }
             return listOf(resolveShell(rootfs, c.shell)) + command.drop(1)
         }
-        // 指定 shell 不存在（例如旧容器 shell 路径变化）
+        // 指定程序不存在（例如旧容器 shell 路径变化）：回退到可用的 shell
         val shell = resolveShell(rootfs, c.shell)
         return if (command.size == 1 || command[0].startsWith("/bin") || command[0].startsWith("/usr/bin")) {
             listOf(shell) + command.drop(1)

@@ -85,7 +85,7 @@ fun ContainersScreen(
     }
 
     Box(modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             // 与下载、设置页使用同一套标题栏间距（顶部 8 / 底部 8，右侧给 FPS 留位置）
             DPageHeader("DroidLinux", "随身 Linux 容器")
 

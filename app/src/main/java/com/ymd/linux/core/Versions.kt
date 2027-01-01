@@ -10,18 +10,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 版本检索（0.0.8）：
- *  - 不保存版本号、大小，全部实时读取；
- *  - 新接入 LXC images 官方索引（19 个 arm64 发行版）、Manjaro ARM、Deepin；
- *  - 每个发行版可配置镜像站（替换源站根地址）；
- *  - 版本列表按从最老到最新排序；
+ * 版本检索（0.0.9）：
+ *  - 版本号实时读取，展开版本列表时再读取各版本大小（MB）；
+ *  - 版本列表统一按从最新到最老排序（最新在最上、最老在最下）；
+ *  - 镜像站改为「总开关 + 完整镜像根地址」，不再逐系统显示输入框；
  *  - 拿不到 arm64 或无法获取的版本不会出现在列表中。
  */
 object Versions {
 
     private val hrefRe = Regex("href=\"([^\"]+)\"")
     private const val LXC_DEFAULT = "https://images.linuxcontainers.org"
-    private const val UA = "DroidLinux/0.0.8 (Android)"
+    private const val UA = "DroidLinux/0.0.9 (Android)"
 
     @Volatile private var lxcIndexCache: String? = null
     @Volatile private var lxcIndexTime: Long = 0L
@@ -51,21 +50,84 @@ object Versions {
     private fun hrefs(html: String): List<String> =
         hrefRe.findAll(html).map { it.groupValues[1] }.toList()
 
-    /** 镜像站：如果该发行版配置了镜像前缀，则替换源站根地址（scheme://host[:port]） */
+    /** 当前生效的镜像站根地址（完整 URL，受镜像站总开关控制） */
+    private fun mirrorBase(id: String): String {
+        val m = Settings.activeMirror(id)
+        if (m.isBlank()) return ""
+        return if (m.startsWith("http://") || m.startsWith("https://")) m.trimEnd('/') + "/" else ""
+    }
+
+    /** 给某个发行版的官方根地址换成镜像站（支持完整路径，不再只换域名） */
+    private fun baseOrMirror(id: String, official: String): String {
+        val m = mirrorBase(id)
+        return (m.ifBlank { official }).trimEnd('/') + "/"
+    }
+
+    /** 兼容旧调用：静态直链若配置了镜像根地址，则替换源站根地址（scheme://host[:port]） */
     fun mirrorUrl(id: String, url: String): String {
-        val m = Settings.mirror(id).ifBlank { if (id == "lxc") "" else "" }
+        if (id == "archarm") {
+            val base = mirrorBase(id)
+            if (base.isNotBlank()) return base + url.substringAfterLast('/')
+        }
+        val m = mirrorBase(id).trimEnd('/')
         if (m.isBlank()) return url
         return try {
             val src = URL(url)
-            val mb = m.trimEnd('/')
-            val base = URL(mb)
+            val base = URL(m)
             if (url.startsWith(src.protocol + "://" + src.authority)) {
                 base.protocol + "://" + base.authority + url.removePrefix(src.protocol + "://" + src.authority)
             } else url
         } catch (_: Exception) { url }
     }
 
-    private fun lxcBase(id: String): String = Settings.mirror(id).ifBlank { Settings.mirror("lxc") }.ifBlank { LXC_DEFAULT }.trimEnd('/')
+    private fun lxcBase(id: String): String {
+        val own = mirrorBase(id).trimEnd('/')
+        if (own.isNotBlank()) return own
+        val global = mirrorBase("lxc").trimEnd('/')
+        if (global.isNotBlank()) return global
+        return LXC_DEFAULT
+    }
+
+    /** 读取一个版本的实际大小（字节）；支持 Content-Length 与 Range 回退 */
+    private fun headSize(url: String): Long {
+        try {
+            val c = open(url, method = "HEAD", readTimeout = 12000)
+            try {
+                val code = c.responseCode
+                val len = c.contentLengthLong
+                c.disconnect()
+                if (code in 200..399 && len > 0) return len
+            } catch (_: Exception) { c.disconnect() }
+        } catch (_: Exception) {}
+        try {
+            val c = open(url, readTimeout = 12000)
+            c.setRequestProperty("Range", "bytes=0-0")
+            try {
+                val cr = c.getHeaderField("Content-Range") ?: ""
+                val total = Regex("/([0-9]+)$").find(cr)?.groupValues?.get(1)?.toLongOrNull()
+                val len = if (total != null && total > 0) total else c.contentLengthLong
+                c.disconnect()
+                if (len > 0) return len
+            } catch (_: Exception) { c.disconnect() }
+        } catch (_: Exception) {}
+        return 0L
+    }
+
+    /** 并行读取版本列表里每个版本的大小（MB），仅在展开版本列表/进入详情时调用 */
+    suspend fun fillSizes(d: Distro, list: List<VersionOption>): List<VersionOption> = withContext(Dispatchers.IO) {
+        if (list.isEmpty()) return@withContext list
+        coroutineScope {
+            list.map { v ->
+                async {
+                    if (v.sizeBytes > 0) v else {
+                        val u = runCatching { resolveUrl(d, v) }.getOrNull().orEmpty()
+                        val sz = if (u.isBlank()) 0L else runCatching { headSize(u) }.getOrDefault(0L)
+                        v.copy(sizeBytes = sz)
+                    }
+                }
+            }.awaitAll()
+        }
+    }
 
     private fun lxcName(d: Distro): String = when (d.id) {
         "rocky" -> "rockylinux"
@@ -168,7 +230,7 @@ object Versions {
             val url = lxcUrl(d, ver, tv.first, tv.second) ?: continue
             out.add(VersionOption(ver, url, tv.second))
         }
-        out.sortWith { a, b -> compareVersion(a.label, b.label) }
+        out.sortWith { a, b -> compareVersion(b.label, a.label) }
         return out
     }
 
@@ -225,7 +287,7 @@ object Versions {
     // ---------------- Ubuntu ----------------
     private val UBUNTU_BASE = "https://cdimage.ubuntu.com/ubuntu-base/releases/"
 
-    private fun ubuntuBase(d: Distro? = null): String = mirrorUrl(d?.id ?: "ubuntu", UBUNTU_BASE).trimEnd('/') + "/"
+    private fun ubuntuBase(d: Distro? = null): String = baseOrMirror(d?.id ?: "ubuntu", UBUNTU_BASE)
 
     private suspend fun ubuntuList(): List<VersionOption> {
         val base = ubuntuBase()
@@ -233,7 +295,7 @@ object Versions {
         ubuntuIndexHtml = html
         val candidates = hrefs(html).mapNotNull { h ->
             Regex("^(\\d{2}\\.\\d{2})/$").find(h)?.groupValues?.get(1)
-        }.filter { it >= "20.04" }.distinct().sorted()
+        }.filter { it >= "20.04" }.distinct().sortedDescending()
         val valid = coroutineScope {
             candidates.map { v -> async { if (ubuntuUrl(v) != null) v else null } }.awaitAll().filterNotNull()
         }
@@ -281,13 +343,13 @@ object Versions {
     // ---------------- Fedora ----------------
     private val FEDORA_BASE = "https://dl.fedoraproject.org/pub/fedora/linux/releases/"
 
-    private fun fedoraBase(): String = mirrorUrl("fedora", FEDORA_BASE).trimEnd('/') + "/"
+    private fun fedoraBase(): String = baseOrMirror("fedora", FEDORA_BASE)
 
     private fun fedoraList(): List<VersionOption> {
         val html = get(fedoraBase())
         val vers = hrefs(html).mapNotNull { h ->
             Regex("^(\\d+)/$").find(h)?.groupValues?.get(1)?.toIntOrNull()
-        }.filter { it >= 40 }.distinct().sorted()
+        }.filter { it >= 40 }.distinct().sortedDescending()
         return vers.map { v -> VersionOption(v.toString(), "", "Container Base") }
     }
 
@@ -303,13 +365,13 @@ object Versions {
     // ---------------- Alpine ----------------
     private val ALPINE_BASE = "https://dl-cdn.alpinelinux.org/alpine/"
 
-    private fun alpineBase(): String = mirrorUrl("alpine", ALPINE_BASE).trimEnd('/') + "/"
+    private fun alpineBase(): String = baseOrMirror("alpine", ALPINE_BASE)
 
     private fun alpineList(): List<VersionOption> {
         val html = get(alpineBase())
         val vers = hrefs(html).mapNotNull { h ->
             Regex("^v(3\\.\\d+)/$").find(h)?.groupValues?.get(1)
-        }.distinct().sortedWith(compareBy({ it.substringBefore('.').toIntOrNull() ?: 0 }, { it.substringAfter('.').toIntOrNull() ?: 0 }))
+        }.distinct().sortedWith(compareByDescending<String> { it.substringBefore('.').toIntOrNull() ?: 0 }.thenByDescending { it.substringAfter('.').toIntOrNull() ?: 0 })
         return vers.map { v -> VersionOption(v, "", "稳定版") }
     }
 
@@ -324,7 +386,7 @@ object Versions {
     // ---------------- Void ----------------
     private val VOID_BASE = "https://repo-default.voidlinux.org/live/current/"
 
-    private fun voidBase(): String = mirrorUrl("void", VOID_BASE)
+    private fun voidBase(): String = baseOrMirror("void", VOID_BASE)
 
     private fun voidList(): List<VersionOption> {
         val u = voidUrl() ?: return emptyList()

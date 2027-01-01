@@ -86,7 +86,7 @@ fun ColorPickerDialog(
     val maxPickerHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
     DDialog(onDismiss = onDismiss, title = title, widthMax = widthMax) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxPickerHeight).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().heightIn(max = maxPickerHeight).verticalScroll(rememberScrollState()).scrollIsolation(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ———— 大面积任意取色区（饱和度 × 明度） ————
