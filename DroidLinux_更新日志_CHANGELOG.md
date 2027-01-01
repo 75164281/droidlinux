@@ -10,6 +10,99 @@
 
 ## 简体中文
 
+### DroidLinux 0.1.0 更新规划（11 项）
+
+> 当前仅规划，尚未动工。
+
+#### 第 1 条 · 所有发行版无法启动（最高优先级）
+
+- 现象：Ubuntu、Fedora、Alpine 等全部立即报错退出，提示 `CANNOT LINK EXECUTABLE .../libproot.so: library "libtalloc.so" not found`。
+- 原因：0.0.9 重新编译 `libproot.so` 时丢失了原有的 `DT_RUNPATH = $ORIGIN`。Android 从应用 native 目录直接执行 `libproot.so` 时不会自动搜索同目录，因而找不到 `libtalloc.so`、`libandroid_shmem.so`；同时清空 `DT_FLAGS_1` 只消除了警告，没有补回 RUNPATH。
+- 修复方案：重新编译或使用 `patchelf` 恢复 `$ORIGIN` RUNPATH；`DT_FLAGS_1` 只去掉不支持的 `DF_1_ORIGIN` 位、保留 `PIE | NOW`；增加打包前 ELF/依赖库自动校验；真机至少验证 Ubuntu、Fedora、Alpine 能启动并执行命令。
+
+#### 第 2 条 · 关于界面布局对齐、顶部改版与返回箭头样式
+
+- 下方板块统一左右边界、宽度和水平边距，直接对齐；只保留 GitHub 仓库等必要板块。
+- 顶部改为左右两个完全相等的圆角矩形（等宽、等高、中间留间隔），整体高度再拉长一些。
+- 左侧：上方居中放终端图标，下方居中两行文字——第一行「应用名 + 版本」，第二行「编译日期时间 + 作者」。
+- 右侧：改为应用/项目介绍文字，不再放检查更新和 GitHub 按钮。
+- 下方 GitHub 仓库卡不写 Releases，直接提示「觉得好用的话，点一个 Star 就行了」。
+- 删除自动更新：关于页不再显示检查更新/安装更新入口与状态，启动时的自动检测也一并取消。
+- 返回箭头：所有子页面（设置、外观、终端与键盘等）标题左侧改为只有两条边的「<」符号，与标题垂直居中对齐。
+
+#### 第 3 条 · 子进程设置测试简化
+
+- 取消真实子进程探测，子进程设置页面直接显示「无法测试」。
+- 仅 Android 14 及以上检测系统开发者选项的 Intent 能否打开。
+- 能打开则提供跳转入口；打不开或版本低于 Android 14 就不显示测试与入口。
+- 状态区如实列出系统开发者选项能否打开、是否支持测试，不支持按不可用处理。
+
+#### 第 4 条 · 备份与恢复新增主题备份
+
+- 在「备份与恢复」中增加「主题备份」，支持主题导出与导入。
+- 复用「外观 → 主题文件」现有的逻辑、文件格式、提示和兼容性。
+- 与容器备份、恢复等入口并列展示。
+
+#### 第 5 条 · 自定义数值输入、滑块选项卡统一与滑块穿模修复
+
+- 透明度、磨砂度、全局缩放与文字大小、终端与键盘字号等带「自定义」的选项，支持选中后手动输入精确数值（保留现有范围与单位）。
+- 终端设置的历史行数（无限 / 1000 / 2000 / 5000 / 10000 行）取消横滑 DChip，改成主题设置那种滑块选项卡。
+- 「终端与键盘」的光标样式（方块 / 竖线 / 下划线）及其他零散选项也统一成滑块选项卡。
+- 每个选项文字必须在自己分段的水平、垂直正中心，选中时与滑块中心对齐。
+- 修复滑块最右端穿模：滑块不超出滑块栏内边界，按内容区宽度计算位移并保持统一内边距，两端都不越界、不被裁切。
+
+#### 第 6 条 · 穿模修复：适配系统状态栏 / 底部导航栏
+
+- 排查 0.0.9 改动的 Edge-to-Edge、decorFitsSystemWindows、主题窗口属性等，找回被忽略的系统栏安全区。
+- 使用 `WindowInsets` / `WindowInsetsCompat` 读取状态栏、底部导航栏（手势条/三键栏）与输入法占用区域。
+- 顶部避开状态栏及挖孔区域，底部避开导航栏，横屏同时处理左右 insets。
+- 终端、普通页面、弹窗、悬浮键盘和悬浮面板统一适配，不再压到系统栏上。
+
+#### 第 7 条 · 横屏终端信息栏与真实资源占用
+
+- 横屏终端菜单栏（工具栏/按键栏）再缩小一点，不能比 0.0.9 变大。
+- 横屏信息栏默认展开，展开高度不超过工具栏范围，左右宽度与工具栏严格对齐。
+- 实时日志只实时显示 1 条最新日志，支持上下滚动查看历史。
+- 信息面板增加内存占用圆环、CPU 占用圆环，并显示字号、终端实时大小（列×行）等。
+- 资源统计按容器对应子进程汇总内存与 CPU，每 1 秒刷新一次。
+- 固定工具栏与电脑键盘保持等尺寸。
+- 悬浮顶栏左上角改为直接切换「工具栏 / 电脑键盘」的按钮，不再用选项选中。
+- 右侧保留锁定，删除停靠功能及按钮。
+- 调节大小控件（- / 百分比 / +）放顶栏正中间。
+- 顶栏不做滚动栏，改为固定栏；按钮风格与下方工具栏/键盘按钮一致。
+- 小屏设备竖屏/横屏的键帽改成横向更长，不做等宽高正方形；只有大屏或悬浮模式使用等宽高键帽。
+- 悬浮模式顶栏控件随窗口尺寸缩放，下方键盘按键同样按比例放大/缩小，整体键盘比例再小一点。
+- 锁定后不显示「已锁定」文字，只保留按钮状态。
+- 横屏悬浮模式信息栏适当加宽，只显示系统名称、当前状态、终端大小、内存圆环、CPU 圆环；不显示设置和日志。
+
+#### 第 8 条 · 横屏导航栏移至左侧与标题栏留白压缩
+
+- 横屏导航栏从底部移到屏幕左侧竖排，右侧大片区域用于内容。
+- 横屏顶部标题栏沿用现有设计，只留少量顶部间距，不多留两行空白，也不紧贴屏幕顶端，最大化内容空间。
+- 先查液态玻璃仓库有无竖向导航栏预设：有就直接用；没有就把 5 个图标旋转 90° 竖排并映射横向滑动状态，重点验证滑动交互避免 bug。
+
+#### 第 9 条 · 全局缩放上限、自定义实时生效与滑块跟手修复
+
+- 全局缩放最高限制为 150%，取消 200%，自定义范围上限同步收紧到 150%。
+- 自定义全局缩放改为拖动过程中实时生效，不等松手。
+- 排查透明度、磨砂度等滑块不跟手问题：重新核对液态玻璃仓库官方 `LiquidSlider` / `DampedDragAnimation` / 拖动手势的接入方式，修正漏用或误用，让滑块紧跟手指。
+
+#### 第 10 条 · 终端字号变化时立即重排终端尺寸
+
+- 更改字号后立即按新字符宽高重新计算行列数，刷新字符间距、终端网格与现有输出内容，不能等下一次视图尺寸变化。
+- 行为对齐 Ubuntu 桌面终端调整窗口/字体时的即时重排，行列数、光标位置、滚动内容同步正确更新。
+- 同步刷新状态栏里的实时「列×行」以及 PTY 窗口尺寸。
+
+#### 第 11 条 · 下载系统的版本选择抽屉 UI 统一
+
+- 以「终端设置 → 配色方案」和「外观 → 莫奈取色」抽屉为样板，统一「下载系统 → 版本选择」的展开交互与视觉（容器、标题栏、箭头、选中行、间距、圆角、动画、滚动隔离）。
+- 修正 0.0.9 照搬时的 UI 差错：版本行布局、MB 文字排布、最新/选中标记、内外边距、圆角与动画。
+- 展开时的高亮/加色作用在整个系统卡片，不只给「版本选择」按钮那小框加色；「更多系统」卡片同理。
+- 为所有「暂无可用的」系统查找官网、镜像站及 Proot Distro 的 rootfs 来源，寻找可用的 arm64/最小容器镜像。
+- 全网都找不到可用下载源的系统直接从下载系统移除，不保留在推荐或更多系统。
+- 「更多系统」中有有效下载链接的全部移入「推荐」；无链接的删除，不保留空占位。
+- 对找到有效下载源并保留下来的系统，补齐卡片左侧对应的发行版图标。
+
 ### DroidLinux 0.0.9 更新内容（11 条）
 
 #### 第 1 条 · 动画补全（指定抽屉统一为莫奈配色展开动画）
@@ -562,6 +655,99 @@
 ---
 
 ## English
+
+### DroidLinux 0.1.0 Update Plan (11 items)
+
+> Currently a plan only; work has not started.
+
+#### Item 1 · All distros fail to start (highest priority)
+
+- Symptom: Ubuntu, Fedora, Alpine and all others exit immediately with `CANNOT LINK EXECUTABLE .../libproot.so: library "libtalloc.so" not found`.
+- Cause: when `libproot.so` was rebuilt for 0.0.9, the original `DT_RUNPATH = $ORIGIN` was lost. When Android executes `libproot.so` directly from the app's native directory, it does not search that directory automatically, so `libtalloc.so` and `libandroid_shmem.so` cannot be found. Meanwhile, clearing `DT_FLAGS_1` only removed the warning and did not restore RUNPATH.
+- Fix: rebuild or use `patchelf` to restore the `$ORIGIN` RUNPATH; for `DT_FLAGS_1`, remove only the unsupported `DF_1_ORIGIN` bit and keep `PIE | NOW`; add an automatic ELF/dependency check before packaging; on a real device, at least verify that Ubuntu, Fedora and Alpine can start and run commands.
+
+#### Item 2 · About page layout alignment, top section redesign and back arrow style
+
+- Unify the left/right boundaries, widths and horizontal padding of the lower sections so they align directly; keep only the necessary sections such as the GitHub repository.
+- Change the top into two exactly equal rounded rectangles (same width, same height, with a gap in between), and make the overall height taller.
+- Left side: a terminal icon centered on top, and two centered lines of text below — line one: "app name + version", line two: "build date/time + author".
+- Right side: change to app/project introduction text; no more check-for-updates or GitHub buttons.
+- The GitHub repository card below does not mention Releases; just say "If you find it useful, give it a Star."
+- Remove auto-update: the About page no longer shows the check-for-updates/install-update entry and status, and the startup auto-check is removed as well.
+- Back arrow: on all sub-pages (Settings, Appearance, Terminal & Keyboard, etc.), the left of the title becomes a two-stroke "<" symbol, vertically centered with the title.
+
+#### Item 3 · Simplified subprocess setting test
+
+- Remove the real subprocess probe; the subprocess settings page simply displays "Unable to test".
+- On Android 14 and above only, check whether the system Developer options Intent can be opened.
+- If it can be opened, provide a jump entry; if it cannot, or the version is below Android 14, do not show the test or the entry.
+- The status area truthfully lists whether the system Developer options can be opened and whether testing is supported; anything unsupported is treated as unavailable.
+
+#### Item 4 · Theme backup added to Backup & Restore
+
+- Add "Theme backup" to Backup & Restore, supporting theme export and import.
+- Reuse the existing logic, file format, prompts and compatibility of "Appearance → Theme file".
+- Display it alongside container backup, restore and other entries.
+
+#### Item 5 · Custom numeric input, slider-tab unification and slider overflow fix
+
+- Options with "Custom" such as opacity, frost, global scale and text size, and terminal/keyboard font size, support manual entry of an exact value after selecting Custom (keeping the existing range and units).
+- Terminal settings' history line count (Unlimited / 1000 / 2000 / 5000 / 10000 lines) drops the horizontally scrolling DChip and becomes the slider-tab style used in theme settings.
+- The cursor style (block / bar / underline) in "Terminal & Keyboard" and other scattered options are also unified into slider tabs.
+- Each option's text must sit at the exact horizontal and vertical center of its own segment, aligned with the slider center when selected.
+- Fix the slider overflowing at the right end: the slider must stay inside the slider track's inner bounds, compute displacement from the content width with uniform padding, and neither end may overflow or be clipped.
+
+#### Item 6 · Overflow fix: adapt to system status bar / bottom navigation bar
+
+- Investigate the Edge-to-Edge, decorFitsSystemWindows and theme window attribute changes in 0.0.9, and recover the ignored system bar safe areas.
+- Use `WindowInsets` / `WindowInsetsCompat` to read the status bar, bottom navigation bar (gesture bar / three-button bar) and IME occupied area.
+- Keep the top clear of the status bar and cutout area, the bottom clear of the navigation bar, and handle left/right insets in landscape as well.
+- Apply uniformly to the terminal, regular pages, dialogs, floating keyboard and floating panels so nothing overlaps the system bars.
+
+#### Item 7 · Landscape terminal info bar and real resource usage
+
+- Shrink the landscape terminal menu bar (toolbar/key bar) a bit more; it must not become larger than in 0.0.9.
+- The landscape info bar is expanded by default; its expanded height must not exceed the toolbar area, and its left/right width must align strictly with the toolbar.
+- The live log shows only 1 latest line in real time, with vertical scrolling to view history.
+- The info panel adds a memory usage ring and a CPU usage ring, and shows font size, live terminal size (columns × rows), etc.
+- Resource statistics aggregate memory and CPU over the container's child processes, refreshing every 1 second.
+- The fixed toolbar and computer keyboard keep the same size.
+- The top-left of the floating top bar becomes a button that directly toggles "Toolbar / Computer keyboard", instead of selecting via options.
+- Keep lock on the right; remove the dock feature and its button.
+- Put the size adjustment controls (- / percentage / +) in the center of the top bar.
+- The top bar is not a scroll bar but a fixed bar; button style matches the toolbar/keyboard buttons below.
+- On small devices in portrait/landscape, keycaps become wider horizontally rather than equal-width-and-height squares; only large screens or floating mode use square keycaps.
+- In floating mode, top bar controls scale with the window size, and keyboard keys below scale proportionally in the same way; overall keyboard proportion is a bit smaller.
+- When locked, do not show the text "Locked"; keep only the button state.
+- Widen the landscape floating-mode info bar appropriately; show only system name, current state, terminal size, memory ring and CPU ring; do not show settings or log.
+
+#### Item 8 · Landscape navigation bar moved to the left and title bar spacing compressed
+
+- In landscape, move the navigation bar from the bottom to a vertical column on the left of the screen, leaving the large right area for content.
+- Keep the existing design for the landscape top title bar, leaving only a small top gap — not two extra blank lines, and not flush against the top edge — to maximize content space.
+- First check whether the liquid glass repository has a vertical navigation bar preset: use it if so; otherwise rotate the 5 icons 90° into a vertical column and map the horizontal swipe state, focusing on verifying the swipe interaction to avoid bugs.
+
+#### Item 9 · Global scale cap, live custom values and slider responsiveness fix
+
+- Cap global scale at 150%, remove 200%, and tighten the custom range cap to 150% accordingly.
+- Make custom global scale apply live while dragging, without waiting for release.
+- Investigate sliders such as opacity and frost not following the finger: re-check how the official `LiquidSlider` / `DampedDragAnimation` / drag gesture in the liquid glass repository are wired up, fix omissions or misuse, and make the slider follow the finger closely.
+
+#### Item 10 · Re-layout terminal size immediately when font size changes
+
+- After changing the font size, immediately recalculate columns and rows from the new character width/height and refresh character spacing, the terminal grid and existing output, without waiting for the next view size change.
+- Match the behavior of an Ubuntu desktop terminal when the window/font is resized: columns, rows, cursor position and scrollback content update correctly in sync.
+- Also refresh the live "columns × rows" in the status bar and the PTY window size.
+
+#### Item 11 · Unify the version selection drawer UI on the download page
+
+- Using the "Terminal settings → Color scheme" and "Appearance → Monet color picker" drawers as templates, unify the expand interaction and visuals of "Download system → Version select" (container, title bar, arrow, selected row, spacing, corner radius, animation, scroll isolation).
+- Fix the UI mistakes copied over in 0.0.9: version row layout, MB text arrangement, latest/selected markers, inner/outer padding, corner radius and animation.
+- When expanded, the highlight/tint applies to the whole system card, not just the small "Version select" button box; the same for the "More systems" card.
+- For every system marked "currently unavailable", search official sites, mirror sites and Proot Distro rootfs sources for a usable arm64/minimal container image.
+- Remove from the download page any system for which no usable download source can be found anywhere; do not keep it in Recommended or More systems.
+- Move all systems in "More systems" that have a valid download link into "Recommended"; delete those without a link, leaving no empty placeholders.
+- For systems that have a valid download source and are kept, add the corresponding distro icon on the left side of the card.
 
 ### DroidLinux 0.0.9 Update Notes (11 items)
 
