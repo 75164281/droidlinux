@@ -10,9 +10,7 @@
 
 ## 简体中文
 
-### DroidLinux 0.1.0 更新规划（11 项）
-
-> 当前仅规划，尚未动工。
+### DroidLinux 0.1.0 更新内容（11 条）
 
 #### 第 1 条 · 所有发行版无法启动（最高优先级）
 
@@ -656,9 +654,7 @@
 
 ## English
 
-### DroidLinux 0.1.0 Update Plan (11 items)
-
-> Currently a plan only; work has not started.
+### DroidLinux 0.1.0 Update Notes (11 items)
 
 #### Item 1 · All distros fail to start (highest priority)
 
