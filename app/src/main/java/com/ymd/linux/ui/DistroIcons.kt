@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ymd.linux.R
 import com.ymd.linux.ui.theme.LocalDroid
 
@@ -35,6 +36,20 @@ private fun normalizeDistroKey(distroId: String): String {
         base.startsWith("alpine") -> "alpine"
         base.startsWith("kali") -> "kali"
         base.startsWith("void") -> "void"
+        base.startsWith("opensuse") -> "opensuse"
+        base.startsWith("rocky") -> "rocky"
+        base.startsWith("manjaro") -> "manjaro"
+        base.startsWith("deepin") -> "deepin"
+        base.startsWith("almalinux") -> "almalinux"
+        base.startsWith("oracle") -> "oracle"
+        base.startsWith("centos") -> "centos"
+        base.startsWith("devuan") -> "devuan"
+        base.startsWith("gentoo") -> "gentoo"
+        base.startsWith("openeuler") -> "openeuler"
+        base.startsWith("nixos") -> "nixos"
+        base.startsWith("openwrt") -> "openwrt"
+        base.startsWith("busybox") -> "busybox"
+        base == "alt" || base.startsWith("altlinux") -> "alt"
         else -> "unknown"
     }
 }
@@ -47,6 +62,19 @@ fun distroLogo(distroId: String): DistroLogo? = when (normalizeDistroKey(distroI
     "kali" -> DistroLogo(R.drawable.ic_distro_kali, 0xFF557C94)
     "arch" -> DistroLogo(R.drawable.ic_distro_arch, 0xFF1793D1)
     "void" -> DistroLogo(R.drawable.ic_distro_void, 0xFF478061)
+    "opensuse" -> DistroLogo(R.drawable.ic_distro_opensuse, 0xFF73BA25)
+    "rocky" -> DistroLogo(R.drawable.ic_distro_rocky, 0xFF10B981)
+    "manjaro" -> DistroLogo(R.drawable.ic_distro_manjaro, 0xFF35BF5C)
+    "deepin" -> DistroLogo(R.drawable.ic_distro_deepin, 0xFF2B73B6)
+    "almalinux" -> DistroLogo(R.drawable.ic_distro_almalinux, 0xFFE62DBB)
+    "oracle" -> DistroLogo(R.drawable.ic_distro_oracle, 0xFFF80000)
+    "centos" -> DistroLogo(R.drawable.ic_distro_centos, 0xFF8B3F9B)
+    "devuan" -> DistroLogo(R.drawable.ic_distro_devuan, 0xFF7A8B98)
+    "gentoo" -> DistroLogo(R.drawable.ic_distro_gentoo, 0xFF54487A)
+    "openeuler" -> DistroLogo(R.drawable.ic_distro_openeuler, 0xFF1D2AA6)
+    "nixos" -> DistroLogo(R.drawable.ic_distro_nixos, 0xFF5277C3)
+    "openwrt" -> DistroLogo(R.drawable.ic_distro_openwrt, 0xFF00B5E2)
+    "busybox" -> DistroLogo(R.drawable.ic_distro_busybox, 0xFFE8A33D)
     else -> null
 }
 
@@ -76,6 +104,8 @@ fun DistroLogoBadge(distroId: String, modifier: Modifier = Modifier, size: Dp = 
                 modifier = Modifier.size(size * 0.54f),
                 colorFilter = ColorFilter.tint(brand)
             )
+        } else if (normalizeDistroKey(distroId) == "alt") {
+            DText("ALT", size = (size.value * 0.23f).sp, color = brand, weight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
         } else {
             DIcon(Icons.Rounded.Terminal, tint = brand, size = size * 0.5f)
         }

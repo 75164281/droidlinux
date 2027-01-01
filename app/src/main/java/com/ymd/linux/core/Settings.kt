@@ -130,7 +130,7 @@ object Settings {
             customSecDark = prefs.getInt("customSecDark", d.customSecDark),
             customSecLight = prefs.getInt("customSecLight", d.customSecLight),
             themeExtra = prefs.getString("themeExtra", d.themeExtra) ?: d.themeExtra,
-            uiScale = prefs.getFloat("uiScale", d.uiScale).coerceIn(0.6f, 2f),
+            uiScale = prefs.getFloat("uiScale", d.uiScale).coerceIn(0.6f, 1.5f),
             uiScaleAuto = prefs.getBoolean("uiScaleAuto", d.uiScaleAuto),
             textSize = prefs.getInt("textSize", d.textSize).coerceIn(0, 2),
             strokeEnabled = prefs.getBoolean("strokeEnabled", d.strokeEnabled),
@@ -232,17 +232,29 @@ object Settings {
     fun activeMirror(id: String): String = if (!state.useMirror) "" else mirror(id)
 }
 
-/** 0.0.9：内置可用的公开镜像站默认值（可在「下载设置 → 编辑镜像站」修改） */
+/** 0.1.0：内置可用的公开镜像站默认值（可在「下载设置 → 编辑镜像站」修改，失败自动回退官方源） */
 object MirrorDefaults {
+    private const val LXC_MIRROR = "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/"
     val mirrors: Map<String, String> = linkedMapOf(
-        "ubuntu" to "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/",
-        "fedora" to "https://mirrors.tuna.tsinghua.edu.cn/fedora/releases/",
-        "alpine" to "https://mirrors.tuna.tsinghua.edu.cn/alpine/",
-        "archarm" to "https://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/os/",
-        "debian" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
-        "opensuse" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
-        "rocky" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/",
-        "kali" to "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/"
+        "ubuntu" to "https://mirrors.aliyun.com/ubuntu-cdimage/ubuntu-base/releases/",
+        "fedora" to "https://mirrors.aliyun.com/fedora/releases/",
+        "alpine" to "https://mirrors.aliyun.com/alpine/",
+        "archarm" to "https://mirrors.aliyun.com/archlinuxarm/os/",
+        "lxc" to LXC_MIRROR,
+        "debian" to LXC_MIRROR,
+        "opensuse" to LXC_MIRROR,
+        "rocky" to LXC_MIRROR,
+        "kali" to LXC_MIRROR,
+        "almalinux" to LXC_MIRROR,
+        "oracle" to LXC_MIRROR,
+        "centos" to LXC_MIRROR,
+        "devuan" to LXC_MIRROR,
+        "alt" to LXC_MIRROR,
+        "gentoo" to LXC_MIRROR,
+        "openeuler" to LXC_MIRROR,
+        "archlinux" to LXC_MIRROR,
+        "openwrt" to LXC_MIRROR,
+        "busybox" to LXC_MIRROR
     )
     fun mirrorFor(id: String): String = mirrors[id].orEmpty()
 }

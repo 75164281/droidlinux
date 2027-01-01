@@ -49,7 +49,7 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#51A2DA",
-    "recommended": false,
+    "recommended": true,
     "resolver": "fedora"
   },
   {
@@ -62,7 +62,7 @@
     "pkg": "zypper",
     "shell": "/bin/bash",
     "color": "#73BA25",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
     "lxcName": "opensuse"
   },
@@ -76,7 +76,7 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#10B981",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
     "lxcName": "rockylinux"
   },
@@ -90,7 +90,7 @@
     "pkg": "pacman",
     "shell": "/bin/bash",
     "color": "#35BF5C",
-    "recommended": false,
+    "recommended": true,
     "resolver": "manjaro"
   },
   {
@@ -103,7 +103,7 @@
     "pkg": "apt",
     "shell": "/bin/bash",
     "color": "#2B73B6",
-    "recommended": false,
+    "recommended": true,
     "resolver": "deepin"
   },
   {
@@ -116,7 +116,7 @@
     "pkg": "apt",
     "shell": "/bin/bash",
     "color": "#367BF0",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
     "lxcName": "kali"
   },
@@ -130,7 +130,7 @@
     "pkg": "pacman",
     "shell": "/bin/bash",
     "color": "#1793D1",
-    "recommended": false,
+    "recommended": true,
     "resolver": "static",
     "versions": [
       {
@@ -149,7 +149,7 @@
     "pkg": "xbps",
     "shell": "/bin/bash",
     "color": "#478061",
-    "recommended": false,
+    "recommended": true,
     "resolver": "void"
   },
   {
@@ -162,10 +162,9 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#FF9D00",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "almalinux",
-    "more": true
+    "lxcName": "almalinux"
   },
   {
     "id": "oracle",
@@ -177,10 +176,9 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#C74634",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "oracle",
-    "more": true
+    "lxcName": "oracle"
   },
   {
     "id": "centos",
@@ -192,10 +190,9 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#9B59B6",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "centos",
-    "more": true
+    "lxcName": "centos"
   },
   {
     "id": "devuan",
@@ -207,10 +204,9 @@
     "pkg": "apt",
     "shell": "/bin/bash",
     "color": "#3B7A9E",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "devuan",
-    "more": true
+    "lxcName": "devuan"
   },
   {
     "id": "alt",
@@ -222,10 +218,9 @@
     "pkg": "apt-rpm",
     "shell": "/bin/bash",
     "color": "#F05A28",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "alt",
-    "more": true
+    "lxcName": "alt"
   },
   {
     "id": "gentoo",
@@ -237,10 +232,9 @@
     "pkg": "emerge",
     "shell": "/bin/bash",
     "color": "#54487A",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "gentoo",
-    "more": true
+    "lxcName": "gentoo"
   },
   {
     "id": "openeuler",
@@ -252,10 +246,9 @@
     "pkg": "dnf",
     "shell": "/bin/bash",
     "color": "#E60012",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "openeuler",
-    "more": true
+    "lxcName": "openeuler"
   },
   {
     "id": "archlinux",
@@ -267,26 +260,9 @@
     "pkg": "pacman",
     "shell": "/bin/bash",
     "color": "#1793D1",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
-    "lxcName": "archlinux",
-    "more": true
-  },
-  {
-    "id": "nixos",
-    "name": "NixOS",
-    "version": "",
-    "desc": "声明式配置，实验性 proot 运行",
-    "url": "",
-    "sizeMb": 0,
-    "pkg": "nix",
-    "shell": "/bin/bash",
-    "color": "#5277C3",
-    "recommended": false,
-    "resolver": "lxc",
-    "lxcName": "nixos",
-    "more": true,
-    "experimental": true
+    "lxcName": "archlinux"
   },
   {
     "id": "openwrt",
@@ -298,10 +274,9 @@
     "pkg": "opkg",
     "shell": "/bin/sh",
     "color": "#00B5E2",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
     "lxcName": "openwrt",
-    "more": true,
     "experimental": true
   },
   {
@@ -314,10 +289,9 @@
     "pkg": "none",
     "shell": "/bin/sh",
     "color": "#6B7280",
-    "recommended": false,
+    "recommended": true,
     "resolver": "lxc",
     "lxcName": "busybox",
-    "more": true,
     "experimental": true
   }
 ]

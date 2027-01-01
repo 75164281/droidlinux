@@ -59,37 +59,62 @@ class TerminalSession(
     /** 当前 proot 进程 pid（未启动时为 -1） */
     fun pid(): Int = pid
 
-    /** 采样：容器进程常驻内存 MB + CPU 占用率（两次采样差值） */
+    /**
+     * 采样：汇总该容器根进程及其全部子进程（/proc 后代树）的内存与 CPU。
+     * 每个 Linux 容器对应 proot 根进程及其一个或多个子进程，UI 每 1 秒调用一次。
+     */
     fun sampleStats(): Pair<Int, Float> {
-        val p = pid
-        if (p <= 0) return 0 to 0f
-        var memMb = 0
-        var cpu = lastCpuPct
+        val rootPid = pid
+        if (rootPid <= 0) return 0 to 0f
+        var memKb = 0L
+        var totalTicks = 0L
         try {
-            val statm = java.io.File("/proc/$p/statm").readText().trim().split(" ")
-            val rssPages = statm.getOrNull(1)?.toLongOrNull() ?: 0L
-            memMb = (rssPages * 4096L / (1024L * 1024L)).toInt()
-        } catch (_: Throwable) {}
-        try {
-            val stat = java.io.File("/proc/$p/stat").readText()
-            val end = stat.lastIndexOf(')')
-            if (end > 0) {
-                val f = stat.substring(end + 2).split(" ")
-                val utime = f.getOrNull(11)?.toLongOrNull() ?: 0L
-                val stime = f.getOrNull(12)?.toLongOrNull() ?: 0L
-                val ticks = utime + stime
-                val now = System.currentTimeMillis()
-                if (lastCpuTime > 0 && now > lastCpuTime) {
-                    val hz = 100f
-                    val used = (ticks - lastCpuTicks) / hz * 1000f
-                    cpu = (used / (now - lastCpuTime) * 100f).coerceIn(0f, 999f)
-                    lastCpuPct = cpu
-                }
-                lastCpuTicks = ticks
-                lastCpuTime = now
+            val procDir = java.io.File("/proc")
+            val children = HashMap<Int, MutableList<Int>>()
+            val files = procDir.listFiles() ?: emptyArray()
+            for (f in files) {
+                val name = f.name
+                if (name.isEmpty() || name.any { !it.isDigit() }) continue
+                val p = name.toIntOrNull() ?: continue
+                val statText = runCatching { java.io.File(f, "stat").readText() }.getOrNull() ?: continue
+                val end = statText.lastIndexOf(')')
+                if (end < 0) continue
+                val fields = statText.substring(end + 2).split(" ")
+                val ppid = fields.getOrNull(1)?.toIntOrNull() ?: continue
+                if (ppid > 0) children.getOrPut(ppid) { ArrayList() }.add(p)
+            }
+            val target = HashSet<Int>()
+            val queue = ArrayDeque<Int>()
+            queue.add(rootPid)
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                if (!target.add(cur)) continue
+                children[cur]?.forEach { queue.add(it) }
+            }
+            for (p in target) {
+                val statm = runCatching { java.io.File("/proc/$p/statm").readText().trim().split(" ") }.getOrNull()
+                val rssPages = statm?.getOrNull(1)?.toLongOrNull() ?: 0L
+                memKb += rssPages * 4L // 页大小 4KB
+                val statText = runCatching { java.io.File("/proc/$p/stat").readText() }.getOrNull() ?: continue
+                val end = statText.lastIndexOf(')')
+                if (end < 0) continue
+                val fields = statText.substring(end + 2).split(" ")
+                val utime = fields.getOrNull(11)?.toLongOrNull() ?: 0L
+                val stime = fields.getOrNull(12)?.toLongOrNull() ?: 0L
+                totalTicks += utime + stime
             }
         } catch (_: Throwable) {}
-        return memMb to cpu
+        val now = System.currentTimeMillis()
+        var cpu = lastCpuPct
+        if (lastCpuTime > 0 && now > lastCpuTime && totalTicks >= lastCpuTicks) {
+            val hz = 100f
+            val usedMs = (totalTicks - lastCpuTicks) / hz * 1000f
+            cpu = (usedMs / (now - lastCpuTime) * 100f).coerceIn(0f, 100f)
+        }
+        lastCpuTicks = totalTicks
+        lastCpuTime = now
+        lastCpuPct = cpu
+        return (memKb / 1024L).toInt() to cpu
     }
 
     /** 已运行多少秒（顶栏实时状态用） */

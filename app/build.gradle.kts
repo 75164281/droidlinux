@@ -28,8 +28,8 @@ android {
         minSdk = 26
         // 0.0.4 起 proot 迁到 nativeLibraryDir（只读系统目录），可以按新规升 targetSdk
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.0.9"
+        versionCode = 100
+        versionName = "0.1.0"
 
         // 只打包 64 位 ARM（现在能跑 proot 的基本都是 arm64 设备），APK 体积更小
         ndk {

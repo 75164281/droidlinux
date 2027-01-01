@@ -404,8 +404,8 @@ private fun VerticalLiquidDock(
     BoxWithConstraints(
         Modifier
             .systemGestureExclusion()
-            .width(54.dp)
-            .height(192.dp),
+            .width(60.dp)
+            .height(252.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
@@ -501,8 +501,8 @@ private fun VerticalLiquidDock(
                     onDrawSurface = { drawRect(containerColor) }
                 )
                 .then(interactiveHighlight.modifier)
-                .width(54f.dp)
-                .height(192f.dp)
+                .width(60f.dp)
+                .height(252f.dp)
                 .padding(4f.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
         ) {
@@ -542,8 +542,8 @@ private fun VerticalLiquidDock(
                         onDrawSurface = { drawRect(containerColor) }
                     )
                     .then(interactiveHighlight.modifier)
-                    .width(46f.dp)
-                    .height(192f.dp)
+                    .width(52f.dp)
+                    .height(252f.dp)
                     .padding(vertical = 4f.dp)
                     .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
@@ -602,7 +602,7 @@ private fun VerticalLiquidDock(
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
                 )
-                .width(46f.dp)
+                .width(52f.dp)
                 .fillMaxHeight(1f / tabsCount)
         )
     }

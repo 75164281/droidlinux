@@ -10,20 +10,22 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 版本检索（0.0.9）：
+ * 版本检索（0.1.0）：
  *  - 版本号实时读取，展开版本列表时再读取各版本大小（MB）；
  *  - 版本列表统一按从最新到最老排序（最新在最上、最老在最下）；
  *  - 镜像站改为「总开关 + 完整镜像根地址」，不再逐系统显示输入框；
+ *  - 镜像站失败时自动回退到官方源；GitHub 托管的 rootfs 自动尝试国内可访问的加速节点；
  *  - 拿不到 arm64 或无法获取的版本不会出现在列表中。
  */
 object Versions {
 
     private val hrefRe = Regex("href=\"([^\"]+)\"")
-    private const val LXC_DEFAULT = "https://images.linuxcontainers.org"
-    private const val UA = "DroidLinux/0.0.9 (Android)"
+    private const val LXC_DEFAULT = "https://sgp1mirror01.do.images.linuxcontainers.org"
+    private const val UA = "DroidLinux/0.1.0 (Android)"
 
     @Volatile private var lxcIndexCache: String? = null
     @Volatile private var lxcIndexTime: Long = 0L
+    @Volatile private var lxcActiveBase: String? = null
     private val ubuntuCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var ubuntuIndexHtml: String = ""
 
@@ -63,9 +65,53 @@ object Versions {
         return (m.ifBlank { official }).trimEnd('/') + "/"
     }
 
+    /** 镜像优先、官方兜底的候选根地址列表 */
+    private fun candidateBases(id: String, official: String): List<String> {
+        val off = official.trimEnd('/') + "/"
+        val mir = baseOrMirror(id, official)
+        return listOf(mir, off).distinct()
+    }
+
+    /** 快速探测 URL 是否可访问（HEAD 优先，失败用 Range GET 回退） */
+    private fun reachable(url: String, timeout: Int = 9000): Boolean {
+        try {
+            val c = open(url, method = "HEAD", readTimeout = timeout)
+            try {
+                val code = c.responseCode
+                if (code in 200..399) return true
+            } finally { c.disconnect() }
+        } catch (_: Exception) {}
+        try {
+            val c = open(url, readTimeout = timeout)
+            try {
+                c.setRequestProperty("Range", "bytes=0-0")
+                val code = c.responseCode
+                if (code in 200..399) return true
+            } finally { c.disconnect() }
+        } catch (_: Exception) {}
+        return false
+    }
+
+    /** GitHub 直链在国内经常不可达，附带几个公开加速节点作为候选 */
+    private fun githubCandidates(url: String): List<String> =
+        listOf(url, "https://gh-proxy.com/$url", "https://ghproxy.net/$url").distinct()
+
+    private fun firstReachable(candidates: List<String>): String =
+        candidates.firstOrNull { reachable(it) } ?: candidates.first()
+
+    private inline fun <T> firstNonNull(candidates: List<String>, block: (String) -> T?): T? {
+        for (c in candidates) {
+            try {
+                val r = block(c)
+                if (r != null) return r
+            } catch (_: Exception) {}
+        }
+        return null
+    }
+
     /** 兼容旧调用：静态直链若配置了镜像根地址，则替换源站根地址（scheme://host[:port]） */
     fun mirrorUrl(id: String, url: String): String {
-        if (id == "archarm") {
+        if (id.substringBefore('@') == "archarm") {
             val base = mirrorBase(id)
             if (base.isNotBlank()) return base + url.substringAfterLast('/')
         }
@@ -74,14 +120,13 @@ object Versions {
         return try {
             val src = URL(url)
             val base = URL(m)
-            if (url.startsWith(src.protocol + "://" + src.authority)) {
-                base.protocol + "://" + base.authority + url.removePrefix(src.protocol + "://" + src.authority)
-            } else url
+            val bp = base.path.trimEnd('/')
+            base.protocol + "://" + base.authority + bp + src.path
         } catch (_: Exception) { url }
     }
 
-    private fun lxcBase(id: String): String {
-        val own = mirrorBase(id).trimEnd('/')
+    private fun lxcBase(d: Distro): String {
+        val own = mirrorBase(d.id).trimEnd('/')
         if (own.isNotBlank()) return own
         val global = mirrorBase("lxc").trimEnd('/')
         if (global.isNotBlank()) return global
@@ -95,20 +140,18 @@ object Versions {
             try {
                 val code = c.responseCode
                 val len = c.contentLengthLong
-                c.disconnect()
                 if (code in 200..399 && len > 0) return len
-            } catch (_: Exception) { c.disconnect() }
+            } finally { c.disconnect() }
         } catch (_: Exception) {}
         try {
             val c = open(url, readTimeout = 12000)
-            c.setRequestProperty("Range", "bytes=0-0")
             try {
+                c.setRequestProperty("Range", "bytes=0-0")
                 val cr = c.getHeaderField("Content-Range") ?: ""
                 val total = Regex("/([0-9]+)$").find(cr)?.groupValues?.get(1)?.toLongOrNull()
                 val len = if (total != null && total > 0) total else c.contentLengthLong
-                c.disconnect()
                 if (len > 0) return len
-            } catch (_: Exception) { c.disconnect() }
+            } finally { c.disconnect() }
         } catch (_: Exception) {}
         return 0L
     }
@@ -129,11 +172,11 @@ object Versions {
         }
     }
 
-    private fun lxcName(d: Distro): String = when (d.id) {
+    private fun lxcName(d: Distro): String = when (d.id.substringBefore('@')) {
         "rocky" -> "rockylinux"
         "opensuse" -> "opensuse"
         "archlinux" -> "archlinux"
-        else -> d.id
+        else -> d.id.substringBefore('@')
     }
 
     suspend fun fetch(d: Distro): List<VersionOption> = withContext(Dispatchers.IO) {
@@ -157,22 +200,26 @@ object Versions {
     }
 
     private fun staticList(d: Distro): List<VersionOption> {
-        if (d.versions.isNotEmpty()) return d.versions.map { if (it.url.isNotBlank()) it.copy(url = mirrorUrl(d.id, it.url)) else it }
-        if (d.url.isNotBlank()) return listOf(VersionOption("Latest", mirrorUrl(d.id, d.url)))
+        if (d.versions.isNotEmpty()) return d.versions
+        if (d.url.isNotBlank()) return listOf(VersionOption("Latest", d.url))
         return emptyList()
     }
 
     suspend fun resolveUrl(d: Distro, v: VersionOption): String = withContext(Dispatchers.IO) {
-        if (v.url.isNotBlank()) return@withContext mirrorUrl(d.id, v.url)
+        if (d.resolver == "static" && d.id.substringBefore('@') == "archarm" && d.url.isNotBlank()) {
+            val candidates = listOf(mirrorUrl(d.id, d.url), d.url).distinct()
+            return@withContext firstReachable(candidates)
+        }
+        if (v.url.isNotBlank()) return@withContext v.url
         val resolved = try {
             when (d.resolver) {
-                "ubuntu" -> ubuntuUrl(v.label)
-                "fedora" -> fedoraUrl(v.label)
-                "alpine" -> alpineUrl(v.label)
-                "void" -> voidUrl()
-                "lxc" -> lxcUrl(d, v.label)
-                "manjaro" -> manjaroUrl(d)
-                "deepin" -> deepinUrl(d)
+                "ubuntu" -> firstNonNull(candidateBases("ubuntu", UBUNTU_BASE)) { b -> ubuntuUrl(v.label, b) }
+                "fedora" -> firstNonNull(candidateBases("fedora", FEDORA_BASE)) { b -> fedoraUrl(v.label, b) }
+                "alpine" -> firstNonNull(candidateBases("alpine", ALPINE_BASE)) { b -> alpineUrl(v.label, b) }
+                "void" -> firstNonNull(candidateBases("void", VOID_BASE)) { b -> voidUrl(b) }
+                "lxc" -> resolveLxcUrl(d, v.label)
+                "manjaro" -> firstReachable(manjaroCandidates(d))
+                "deepin" -> firstReachable(deepinCandidates(d))
                 "static" -> d.url
                 else -> null
             }
@@ -184,13 +231,26 @@ object Versions {
     }
 
     // ---------------- LXC images 官方索引 ----------------
+    @Synchronized
     private fun lxcIndex(d: Distro): String {
         val cached = lxcIndexCache
         if (cached != null && System.currentTimeMillis() - lxcIndexTime < 10 * 60 * 1000L) return cached
-        val text = get(lxcBase(d.id) + "/meta/1.0/index-user")
-        lxcIndexCache = text
-        lxcIndexTime = System.currentTimeMillis()
-        return text
+        var lastErr: Exception? = null
+        val bases = (listOf(lxcBase(d), LXC_DEFAULT) + mirrorBase("lxc").trimEnd('/').ifBlank { LXC_DEFAULT })
+            .filter { it.isNotBlank() }.map { it.trimEnd('/') }.distinct()
+        for (base in bases) {
+            try {
+                val text = get(base + "/meta/1.0/index-user")
+                lxcActiveBase = base
+                lxcIndexCache = text
+                lxcIndexTime = System.currentTimeMillis()
+                return text
+            } catch (e: Exception) {
+                lastErr = e
+                Logs.w("版本", "LXC 索引 $base 不可用：${e.message}")
+            }
+        }
+        throw lastErr ?: IOException("LXC 索引不可用")
     }
 
     /** 版本排序：数字段按数值比较，edge/tumbleweed/current/unstable/snapshot 视作最新 */
@@ -213,7 +273,6 @@ object Versions {
     private fun lxcList(d: Distro): List<VersionOption> {
         val name = lxcName(d)
         val lines = lxcIndex(d).lineSequence()
-        // name -> version -> 最新 timestamp（优先 default 变体）
         val versions = LinkedHashMap<String, Pair<String, String>>() // ver -> (timestamp, variant)
         for (line in lines) {
             val p = line.trim().split(';')
@@ -227,18 +286,45 @@ object Versions {
         }
         val out = ArrayList<VersionOption>()
         for ((ver, tv) in versions) {
-            val url = lxcUrl(d, ver, tv.first, tv.second) ?: continue
-            out.add(VersionOption(ver, url, tv.second))
+            // 下载链接在 resolveUrl 中按镜像站实际同步到的时间戳做可用性探测
+            out.add(VersionOption(ver, "", tv.second))
         }
         out.sortWith { a, b -> compareVersion(b.label, a.label) }
         return out
+    }
+
+    /** LXC 图片：索引与文件可能存在同步时间差，逐个尝试最新时间戳与可用镜像，直到找到真实可下载的 rootfs */
+    private fun resolveLxcUrl(d: Distro, ver: String): String? {
+        val name = lxcName(d)
+        val index = lxcIndex(d)
+        val entries = ArrayList<Pair<String, String>>() // timestamp to variant
+        for (line in index.lineSequence()) {
+            val p = line.trim().split(';')
+            if (p.size < 6 || p[0] != name || p[2] != "arm64" || p[1] != ver) continue
+            entries.add(p[4] to p[3])
+        }
+        if (entries.isEmpty()) return null
+        entries.sortWith { a, b ->
+            if (a.first != b.first) b.first.compareTo(a.first)
+            else if (a.second == "default" && b.second != "default") -1
+            else if (b.second == "default" && a.second != "default") 1
+            else b.second.compareTo(a.second)
+        }
+        val bases = listOf(lxcBaseNow(d), LXC_DEFAULT, lxcBase(d)).map { it.trimEnd('/') }.distinct()
+        for ((ts, variant) in entries.take(8)) {
+            for (base in bases) {
+                val u = "$base/images/$name/$ver/arm64/$variant/$ts/rootfs.tar.xz"
+                if (reachable(u, 6000)) return u
+            }
+        }
+        return null
     }
 
     private fun lxcUrl(d: Distro, ver: String, ts: String? = null, variant: String? = null): String? {
         val name = lxcName(d)
         if (ts != null && variant != null) {
             val path = "/images/$name/$ver/arm64/$variant/$ts/"
-            return lxcBase(d.id) + path + "rootfs.tar.xz"
+            return lxcBaseNow(d) + path + "rootfs.tar.xz"
         }
         val lines = lxcIndex(d).lineSequence()
         var bestTs = ""; var bestVariant = ""
@@ -251,38 +337,48 @@ object Versions {
             }
         }
         if (bestTs.isEmpty()) return null
-        return lxcBase(d.id) + "/images/$name/$ver/arm64/$bestVariant/$bestTs/rootfs.tar.xz"
+        return lxcBaseNow(d) + "/images/$name/$ver/arm64/$bestVariant/$bestTs/rootfs.tar.xz"
     }
+
+    private fun lxcBaseNow(d: Distro): String =
+        (lxcActiveBase ?: lxcBase(d)).trimEnd('/')
 
     // ---------------- Manjaro ARM ----------------
     private const val MANJARO_LATEST = "https://github.com/manjaro-arm/rootfs/releases/latest/download/Manjaro-ARM-aarch64-latest.tar.gz"
 
-    private fun manjaroList(d: Distro): List<VersionOption> {
+    private fun manjaroCandidates(d: Distro): List<String> {
         val base = mirrorUrl(d.id, MANJARO_LATEST)
-        var label = "Latest"
-        try {
-            val c = open(base, method = "HEAD", follow = false)
-            c.connectTimeout = 12000
-            val code = c.responseCode
-            val loc = c.getHeaderField("Location") ?: ""
-            c.disconnect()
-            Regex("/download/([^/]+)/").find(loc)?.groupValues?.get(1)?.let { label = it }
-            if (code !in 200..399) throw IOException("HTTP $code")
-        } catch (e: Exception) {
-            Logs.d("版本", "Manjaro 最新版本探测失败：${e.message}")
-        }
-        return listOf(VersionOption(label, base, "official ARM64 rootfs"))
+        return (listOf(base) + githubCandidates(MANJARO_LATEST)).distinct()
     }
 
-    private fun manjaroUrl(d: Distro): String = mirrorUrl(d.id, MANJARO_LATEST)
+    private fun manjaroList(d: Distro): List<VersionOption> {
+        val candidates = manjaroCandidates(d)
+        var label = "Latest"
+        for (base in candidates) {
+            try {
+                val c = open(base, method = "HEAD", follow = false)
+                val code = c.responseCode
+                val loc = c.getHeaderField("Location") ?: ""
+                c.disconnect()
+                if (code in 200..399) {
+                    Regex("/download/([^/]+)/").find(loc)?.groupValues?.get(1)?.let { label = it }
+                    break
+                }
+            } catch (e: Exception) {
+                Logs.d("版本", "Manjaro 最新版本探测失败：${e.message}")
+            }
+        }
+        return listOf(VersionOption(label, "", "official ARM64 rootfs"))
+    }
 
     // ---------------- Deepin ----------------
     private const val DEEPIN_URL = "https://github.com/termux/proot-distro/releases/download/v4.16.0/deepin-aarch64-pd-v4.16.0.tar.xz"
 
-    private fun deepinList(d: Distro): List<VersionOption> =
-        listOf(VersionOption("Beige · proot-distro v4.16.0", mirrorUrl(d.id, DEEPIN_URL), "arm64 rootfs"))
+    private fun deepinCandidates(d: Distro): List<String> =
+        (listOf(mirrorUrl(d.id, DEEPIN_URL)) + githubCandidates(DEEPIN_URL)).distinct()
 
-    private fun deepinUrl(d: Distro): String = mirrorUrl(d.id, DEEPIN_URL)
+    private fun deepinList(d: Distro): List<VersionOption> =
+        listOf(VersionOption("Beige · proot-distro v4.16.0", "", "arm64 rootfs"))
 
     // ---------------- Ubuntu ----------------
     private val UBUNTU_BASE = "https://cdimage.ubuntu.com/ubuntu-base/releases/"
@@ -290,25 +386,35 @@ object Versions {
     private fun ubuntuBase(d: Distro? = null): String = baseOrMirror(d?.id ?: "ubuntu", UBUNTU_BASE)
 
     private suspend fun ubuntuList(): List<VersionOption> {
-        val base = ubuntuBase()
-        val html = get(base)
-        ubuntuIndexHtml = html
-        val candidates = hrefs(html).mapNotNull { h ->
-            Regex("^(\\d{2}\\.\\d{2})/$").find(h)?.groupValues?.get(1)
-        }.filter { it >= "20.04" }.distinct().sortedDescending()
-        val valid = coroutineScope {
-            candidates.map { v -> async { if (ubuntuUrl(v) != null) v else null } }.awaitAll().filterNotNull()
+        var lastErr: Exception? = null
+        for (base in candidateBases("ubuntu", UBUNTU_BASE)) {
+            try {
+                val html = get(base)
+                ubuntuIndexHtml = html
+                val candidates = hrefs(html).mapNotNull { h ->
+                    Regex("^(\\d{2}\\.\\d{2})/?$").find(h)?.groupValues?.get(1)
+                }.filter { it >= "20.04" }.distinct().sortedDescending()
+                val valid = coroutineScope {
+                    candidates.map { v -> async { if (ubuntuUrl(v, base) != null) v else null } }.awaitAll().filterNotNull()
+                }
+                if (valid.isNotEmpty()) {
+                    return valid.map { v -> VersionOption(v, ubuntuCache["$base|$v"] ?: "", if (v.endsWith(".04")) "LTS" else "稳定版") }
+                }
+            } catch (e: Exception) {
+                lastErr = e
+                Logs.w("版本", "Ubuntu 源 $base 不可用：${e.message}")
+            }
         }
-        return valid.map { v -> VersionOption(v, ubuntuCache[v] ?: "", if (v.endsWith(".04")) "LTS" else "稳定版") }
+        throw lastErr ?: IOException("Ubuntu 源不可用")
     }
 
-    private fun ubuntuUrl(ver: String): String? {
-        val base = ubuntuBase()
-        ubuntuCache[ver]?.let { return it }
+    private fun ubuntuUrl(ver: String, base: String = ubuntuBase()): String? {
+        val cacheKey = "$base|$ver"
+        ubuntuCache[cacheKey]?.let { return it }
         val dirs = mutableListOf<String>()
         val topPoints = if (ubuntuIndexHtml.isNotBlank()) {
             hrefs(ubuntuIndexHtml).mapNotNull { h ->
-                Regex("^(${Regex.escape(ver)}\\.\\d+)/$").find(h)?.groupValues?.get(1)
+                Regex("^(${Regex.escape(ver)}\\.\\d+)/?$").find(h)?.groupValues?.get(1)
             }.distinct().sortedDescending()
         } else emptyList()
         topPoints.firstOrNull()?.let { p ->
@@ -318,7 +424,7 @@ object Versions {
         try {
             val html = get("$base$ver/")
             val subs = hrefs(html).mapNotNull { h ->
-                Regex("^(${Regex.escape(ver)}\\.\\d+)/$").find(h)?.groupValues?.get(1)
+                Regex("^(${Regex.escape(ver)}\\.\\d+)/?$").find(h)?.groupValues?.get(1)
             }.sortedDescending()
             subs.firstOrNull()?.let { dirs.add("$base$it/") }
         } catch (_: Exception) {
@@ -331,7 +437,7 @@ object Versions {
                 val f = files.filter { Regex("ubuntu-base-[0-9.]+-base-arm64\\.tar\\.gz").matches(it) }.maxOrNull()
                 if (f != null) {
                     val u = URL(URL(dir), f).toString()
-                    ubuntuCache[ver] = u
+                    ubuntuCache[cacheKey] = u
                     return u
                 }
             } catch (_: Exception) {
@@ -343,18 +449,25 @@ object Versions {
     // ---------------- Fedora ----------------
     private val FEDORA_BASE = "https://dl.fedoraproject.org/pub/fedora/linux/releases/"
 
-    private fun fedoraBase(): String = baseOrMirror("fedora", FEDORA_BASE)
-
     private fun fedoraList(): List<VersionOption> {
-        val html = get(fedoraBase())
-        val vers = hrefs(html).mapNotNull { h ->
-            Regex("^(\\d+)/$").find(h)?.groupValues?.get(1)?.toIntOrNull()
-        }.filter { it >= 40 }.distinct().sortedDescending()
-        return vers.map { v -> VersionOption(v.toString(), "", "Container Base") }
+        var lastErr: Exception? = null
+        for (base in candidateBases("fedora", FEDORA_BASE)) {
+            try {
+                val html = get(base)
+                val vers = hrefs(html).mapNotNull { h ->
+                    Regex("^(\\d+)/?$").find(h)?.groupValues?.get(1)?.toIntOrNull()
+                }.filter { it >= 40 }.distinct().sortedDescending()
+                if (vers.isNotEmpty()) return vers.map { v -> VersionOption(v.toString(), "", "Container Base") }
+            } catch (e: Exception) {
+                lastErr = e
+                Logs.w("版本", "Fedora 源 $base 不可用：${e.message}")
+            }
+        }
+        throw lastErr ?: IOException("Fedora 源不可用")
     }
 
-    private fun fedoraUrl(ver: String): String? {
-        val dir = "${fedoraBase()}$ver/Container/aarch64/images/"
+    private fun fedoraUrl(ver: String, base: String = baseOrMirror("fedora", FEDORA_BASE)): String? {
+        val dir = "${base.trimEnd('/')}/$ver/Container/aarch64/images/"
         val files = hrefs(get(dir)).map { it.removePrefix("./") }
         val f = files.filter {
             it.startsWith("Fedora-Container-Base-Generic-") && !it.contains("Minimal") && it.endsWith(".aarch64.oci.tar.xz")
@@ -365,18 +478,25 @@ object Versions {
     // ---------------- Alpine ----------------
     private val ALPINE_BASE = "https://dl-cdn.alpinelinux.org/alpine/"
 
-    private fun alpineBase(): String = baseOrMirror("alpine", ALPINE_BASE)
-
     private fun alpineList(): List<VersionOption> {
-        val html = get(alpineBase())
-        val vers = hrefs(html).mapNotNull { h ->
-            Regex("^v(3\\.\\d+)/$").find(h)?.groupValues?.get(1)
-        }.distinct().sortedWith(compareByDescending<String> { it.substringBefore('.').toIntOrNull() ?: 0 }.thenByDescending { it.substringAfter('.').toIntOrNull() ?: 0 })
-        return vers.map { v -> VersionOption(v, "", "稳定版") }
+        var lastErr: Exception? = null
+        for (base in candidateBases("alpine", ALPINE_BASE)) {
+            try {
+                val html = get(base)
+                val vers = hrefs(html).mapNotNull { h ->
+                    Regex("^v(3\\.\\d+)/?$").find(h)?.groupValues?.get(1)
+                }.distinct().sortedWith(compareByDescending<String> { it.substringBefore('.').toIntOrNull() ?: 0 }.thenByDescending { it.substringAfter('.').toIntOrNull() ?: 0 })
+                if (vers.isNotEmpty()) return vers.map { v -> VersionOption(v, "", "稳定版") }
+            } catch (e: Exception) {
+                lastErr = e
+                Logs.w("版本", "Alpine 源 $base 不可用：${e.message}")
+            }
+        }
+        throw lastErr ?: IOException("Alpine 源不可用")
     }
 
-    private fun alpineUrl(ver: String): String? {
-        val dir = "${alpineBase()}v$ver/releases/aarch64/"
+    private fun alpineUrl(ver: String, base: String = baseOrMirror("alpine", ALPINE_BASE)): String? {
+        val dir = "${base.trimEnd('/')}/v$ver/releases/aarch64/"
         val files = hrefs(get(dir)).map { it.removePrefix("./") }
         val f = files.filter { Regex("alpine-minirootfs-${Regex.escape(ver)}\\.[0-9.]+-aarch64\\.tar\\.gz").matches(it) }
             .sorted().lastOrNull() ?: return null
@@ -386,18 +506,16 @@ object Versions {
     // ---------------- Void ----------------
     private val VOID_BASE = "https://repo-default.voidlinux.org/live/current/"
 
-    private fun voidBase(): String = baseOrMirror("void", VOID_BASE)
-
     private fun voidList(): List<VersionOption> {
-        val u = voidUrl() ?: return emptyList()
+        val u = firstNonNull(candidateBases("void", VOID_BASE)) { b -> voidUrl(b) } ?: return emptyList()
         val name = u.substringAfterLast('/')
         return listOf(VersionOption(name.removePrefix("void-aarch64-ROOTFS-").removeSuffix(".tar.xz"), u, "ROOTFS"))
     }
 
-    private fun voidUrl(): String? {
-        val base = voidBase()
-        val files = hrefs(get(base)).map { it.removePrefix("./") }
+    private fun voidUrl(base: String = baseOrMirror("void", VOID_BASE)): String? {
+        val b = base.trimEnd('/') + "/"
+        val files = hrefs(get(b)).map { it.removePrefix("./") }
         val f = files.filter { Regex("void-aarch64-ROOTFS-[0-9]+\\.tar\\.xz").matches(it) }.maxOrNull() ?: return null
-        return URL(URL(base), f).toString()
+        return URL(URL(b), f).toString()
     }
 }

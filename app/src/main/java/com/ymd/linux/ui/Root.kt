@@ -73,7 +73,7 @@ fun DroidRoot() {
         cfg.smallestScreenWidthDp >= 600 -> 1.12f
         else -> 1f
     }
-    val uiScale = (if (settings.uiScaleAuto) autoScale else settings.uiScale).coerceIn(0.6f, 2f)
+    val uiScale = (if (settings.uiScaleAuto) autoScale else settings.uiScale).coerceIn(0.6f, 1.5f)
     val fontMult = when (settings.textSize) { 0 -> 0.88f; 2 -> 1.15f; else -> 1f }
 
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * uiScale, fontMult)) {
@@ -179,7 +179,12 @@ fun DroidRoot() {
                     // 页面内容层：底部统一使用较长隐形边界（不再叠加上短边界），无任何分界线
                     Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
                         Box(
-                            Modifier
+                            if (isLandscape) Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(start = 76.dp, bottom = 6.dp)
+                                .clipToBounds()
+                            else Modifier
                                 .fillMaxSize()
                                 .navigationBarsPadding()
                                 .padding(bottom = 84.dp)
@@ -265,11 +270,11 @@ fun DroidRoot() {
                         if (isLandscape) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
+                                    .align(Alignment.CenterStart)
                                     .navigationBarsPadding()
-                                    .padding(start = 12.dp, bottom = 10.dp)
+                                    .padding(start = 10.dp)
                             ) {
-                                DroidDock(dockBackdrop, vertical = false, selected = tab, compact = true, onSelect = { tabIndex = it.ordinal })
+                                DroidDock(dockBackdrop, vertical = true, selected = tab, compact = true, onSelect = { tabIndex = it.ordinal })
                             }
                         } else {
                             Box(

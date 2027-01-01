@@ -81,6 +81,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -299,15 +300,15 @@ fun DCard(
         m = m.clip(shape).background(
             Brush.verticalGradient(
                 listOf(
-                    colors.primary.copy(alpha = 0.11f * monetProgress),
-                    colors.secondary.copy(alpha = 0.075f * monetProgress),
+                    colors.primary.copy(alpha = 0.18f * monetProgress),
+                    colors.secondary.copy(alpha = 0.11f * monetProgress),
                     Color.Transparent
                 )
             )
         )
     }
     if (safeStrokeEnabled()) {
-        val borderColor = if (monetProgress > 0f) lerp(colors.outline, colors.primary.copy(alpha = 0.72f), monetProgress) else colors.outline
+        val borderColor = if (monetProgress > 0f) lerp(colors.outline, colors.primary.copy(alpha = 0.90f), monetProgress) else colors.outline
         m = m.border(1.dp, borderColor, shape)
     }
     if (onClick != null) {
@@ -779,6 +780,96 @@ fun DSwitch(
     }
 }
 
+// ============================ 通用滑块选项卡 ============================
+
+/** 圆角矩形分段滑动选择器：滑块与文字分段严格等宽对齐，两端不越界、不穿模 */
+@Composable
+fun DSlideSelector(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalDroid.current
+    val n = options.size.coerceAtLeast(1)
+    var dragging by remember { mutableStateOf(false) }
+    var rawPos by remember { mutableFloatStateOf(selected.coerceIn(0, n - 1).toFloat()) }
+    val animPos by animateFloatAsState(
+        targetValue = if (dragging) rawPos else selected.coerceIn(0, n - 1).toFloat(),
+        animationSpec = Motion.spatial(),
+        label = "slideSelectorPos"
+    )
+    val shape = squircle(16.dp)
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(shape)
+            .background(colors.surfaceHigh.copy(alpha = 0.55f))
+            .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, shape) else Modifier)
+    ) {
+        val cellW = (maxWidth - 6.dp) / n
+        val cellPx = with(density) { cellW.toPx() }
+        val trackWpx = with(density) { (maxWidth - 6.dp).toPx() }.coerceAtLeast(1f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(n, trackWpx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        dragging = true
+                        rawPos = ((down.position.x - 3.dp.toPx()) / cellPx - 0.5f).coerceIn(0f, (n - 1).toFloat())
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            rawPos = ((ch.position.x - 3.dp.toPx()) / cellPx - 0.5f).coerceIn(0f, (n - 1).toFloat())
+                            ch.consume()
+                        }
+                        val idx = rawPos.roundToInt().coerceIn(0, n - 1)
+                        dragging = false
+                        onSelect(idx)
+                    }
+                }
+        ) {
+            // 滑块：在 3dp 内边距的内容区内移动，最右端刚好贴齐内边界
+            Box(
+                Modifier
+                    .padding(3.dp)
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer { translationX = animPos * cellPx }
+                    .width(cellW)
+                    .height(36.dp)
+                    .clip(squircle(13.dp))
+                    .background(colors.primary)
+            )
+            Row(
+                Modifier.fillMaxSize().padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                options.forEachIndexed { i, label ->
+                    val influence = (1f - abs(animPos - i).coerceIn(0f, 1f))
+                    Box(
+                        Modifier.weight(1f).fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DText(
+                            label,
+                            size = 12.sp,
+                            weight = if (influence > 0.5f) FontWeight.Bold else FontWeight.Medium,
+                            color = lerp(colors.text.copy(alpha = 0.86f), colors.onPrimary, influence),
+                            maxLines = 1,
+                            align = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ============================ 液态玻璃滑块（AndroidLiquidGlass 官方 LiquidSlider 移植） ============================
 
 @Composable
@@ -830,7 +921,7 @@ fun DSlider(
                 },
                 onDrag = { _, dragAmount ->
                     if (!didDrag) didDrag = dragAmount.x != 0f
-                    val next = (value + dragAmount.x / latestTravel).coerceIn(0f, 1f)
+                    val next = (targetValue + dragAmount.x / latestTravel).coerceIn(0f, 1f)
                     updateValue(next)
                     curOnChange(curRangeStart + next * curSpan)
                 }
@@ -938,6 +1029,43 @@ fun DSlider(
                 .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outlineStrong, PillShape) else Modifier)
         }
         Box(thumb)
+    }
+}
+
+/** 通用精确数值输入弹窗：用于透明度 / 磨砂度 / 全局缩放 / 终端字号等「自定义」输入 */
+@Composable
+fun DNumberInputDialog(
+    title: String,
+    initial: String,
+    suffix: String,
+    hint: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Float) -> Unit
+) {
+    val colors = LocalDroid.current
+    var text by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf("") }
+    DDialog(onDismiss = onDismiss, title = title) {
+        DText(hint, size = 12.sp, color = colors.textDim)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DTextField(text, { text = it; error = "" }, placeholder = initial, modifier = Modifier.weight(1f), keyboardType = KeyboardType.Decimal)
+            Spacer(Modifier.width(8.dp))
+            DText(suffix, size = 13.sp, color = colors.primary, weight = FontWeight.SemiBold)
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            DText(error, size = 11.sp, color = colors.error)
+        }
+        Spacer(Modifier.height(12.dp))
+        DConfirmButtons("确定", onConfirm = {
+            val v = text.trim().toFloatOrNull()
+            if (v == null || v.isNaN() || v.isInfinite()) {
+                error = "请输入有效数字"
+            } else {
+                onConfirm(v)
+            }
+        }, onDismiss = onDismiss)
     }
 }
 
@@ -1057,14 +1185,16 @@ fun DConfirmButtons(
 @Composable
 fun DPageHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     val colors = LocalDroid.current
+    val compact = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Column(
-        modifier.fillMaxWidth().heightIn(min = 136.dp).padding(start = 4.dp, end = 76.dp, top = 56.dp, bottom = 4.dp)
+        modifier.fillMaxWidth().heightIn(min = if (compact) 78.dp else 136.dp)
+            .padding(start = 4.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp)
     ) {
         DText(title, size = 30.sp, weight = FontWeight.SemiBold, color = colors.text)
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(36.dp)) {
+        Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
+        Box(Modifier.fillMaxWidth().height(if (compact) 20.dp else 36.dp)) {
             if (!subtitle.isNullOrEmpty()) {
-                DText(subtitle, size = 12.5.sp, color = colors.textDim, maxLines = 2, lineHeight = 17.sp)
+                DText(subtitle, size = 12.5.sp, color = colors.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
             }
         }
     }

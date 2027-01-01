@@ -1,6 +1,8 @@
 package com.ymd.linux.ui
 
 import android.widget.Toast
+import android.os.Build
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -10,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -72,6 +75,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -91,7 +96,6 @@ import com.ymd.linux.core.Runtime
 import com.ymd.linux.core.Settings
 import com.ymd.linux.core.MirrorDefaults
 import com.ymd.linux.core.SubprocessProbe
-import com.ymd.linux.core.Updater
 import com.ymd.linux.core.Store
 import com.ymd.linux.core.ThemeFile
 import com.ymd.linux.ui.theme.DroidPalette
@@ -212,20 +216,35 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
 }
 
 @Composable
-private fun BackHeader(title: String, subtitle: String, onBack: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 136.dp).padding(start = 16.dp, end = 96.dp, top = 56.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+fun BackChevron(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalDroid.current
+    Box(
+        modifier.size(36.dp).clip(squircle(12.dp)).droidClick(onClick),
+        contentAlignment = Alignment.Center
     ) {
-        DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回")
-        Spacer(Modifier.width(2.dp))
+        Canvas(Modifier.size(15.dp, 25.dp)) {
+            val sw = 2.3.dp.toPx()
+            drawLine(colors.text, Offset(size.width * 0.82f, size.height * 0.06f), Offset(size.width * 0.16f, size.height * 0.5f), sw, StrokeCap.Round)
+            drawLine(colors.text, Offset(size.width * 0.16f, size.height * 0.5f), Offset(size.width * 0.82f, size.height * 0.94f), sw, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun BackHeader(title: String, subtitle: String, onBack: () -> Unit) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 82.dp else 136.dp)
+            .padding(start = 8.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        BackChevron(onBack, Modifier.padding(top = 2.dp))
+        Spacer(Modifier.width(4.dp))
         Column {
-            // 0.0.9：标题不再加粗（ExtraBold -> SemiBold），字号比 0.0.8 稍大一点
             DText(title, size = 30.sp, weight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            // 描述区只预留两行小字空间
-            Box(Modifier.height(36.dp)) {
-                DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = 2, lineHeight = 17.sp)
+            Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
+            Box(Modifier.height(if (compact) 20.dp else 36.dp)) {
+                DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
             }
         }
     }
@@ -272,86 +291,6 @@ private fun SwitchLine(title: String, checked: Boolean, onChange: (Boolean) -> U
 
 // ============================ 外观 ============================
 
-/** 圆角矩形分段滑动选择器（类 Dock 滑动但不用液态玻璃）：滑块边缘经过时文字实时变色 */
-@Composable
-private fun DSlideSelector(
-    options: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalDroid.current
-    val n = options.size.coerceAtLeast(1)
-    var widthPx by remember { mutableStateOf(1f) }
-    var dragging by remember { mutableStateOf(false) }
-    var rawPos by remember { mutableFloatStateOf(selected.coerceIn(0, n - 1).toFloat()) }
-    val animPos by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (dragging) rawPos else selected.coerceIn(0, n - 1).toFloat(),
-        animationSpec = Motion.spatial(),
-        label = "slideSelectorPos"
-    )
-    val shape = squircle(16.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .clip(shape)
-            .background(colors.surfaceHigh.copy(alpha = 0.55f))
-            .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, shape) else Modifier)
-            .then(
-                Modifier.pointerInput(n) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        dragging = true
-                        rawPos = ((down.position.x / w) * n - 0.5f).coerceIn(0f, (n - 1).toFloat())
-                        down.consume()
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) break
-                            val dx = ch.position.x
-                            rawPos = ((dx / w) * n - 0.5f).coerceIn(0f, (n - 1).toFloat())
-                            ch.consume()
-                        }
-                        val idx = rawPos.roundToInt().coerceIn(0, n - 1)
-                        dragging = false
-                        onSelect(idx)
-                    }
-                }
-            )
-    ) {
-        // 滑块（高亮圆角矩形）
-        Box(
-            Modifier
-                .padding(3.dp)
-                .fillMaxWidth(1f / n)
-                .height(36.dp)
-                .graphicsLayer { translationX = animPos * (widthPx / n) }
-                .clip(squircle(13.dp))
-                .background(colors.primary)
-        )
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            options.forEachIndexed { i, label ->
-                val influence = (1f - abs(animPos - i).coerceIn(0f, 1f))
-                Box(
-                    Modifier.weight(1f).fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DText(
-                        label,
-                        size = 12.sp,
-                        weight = if (influence > 0.5f) FontWeight.Bold else FontWeight.Medium,
-                        color = lerp(colors.text.copy(alpha = 0.86f), colors.onPrimary, influence),
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
     val colors = LocalDroid.current
@@ -386,6 +325,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
     var monetOpen by remember { mutableStateOf(false) }
     var dirOpen by remember { mutableStateOf(false) }
     var scaleCustom by remember { mutableStateOf(false) }
+    var valueEdit by remember { mutableStateOf<String?>(null) }
 
     val darkCur = when (s.themeId) { 1 -> s.theme2Dark; 2 -> s.customDark; else -> s.theme1Dark }
     val lightCur = when (s.themeId) { 1 -> s.theme2Light; 2 -> s.customLight; else -> s.theme1Light }
@@ -534,13 +474,13 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                     value = s.uiScale,
                     onChange = { v ->
                         scaleCustom = true
-                        Settings.update { it.copy(uiScale = ((v * 100).roundToInt() / 100f).coerceIn(0.6f, 2f), uiScaleAuto = false) }
+                        Settings.update { it.copy(uiScale = ((v * 100).roundToInt() / 100f).coerceIn(0.6f, 1.5f), uiScaleAuto = false) }
                     },
-                    range = 0.6f..2f,
+                    range = 0.6f..1.5f,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                DText("${(s.uiScale * 100).roundToInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(42.dp))
+                DText("${(s.uiScale * 100).roundToInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(42.dp).droidClick { valueEdit = "uiScale" })
             }
             Spacer(Modifier.height(6.dp))
             DText("应用内文字大小（不跟随系统字体）", size = 12.sp, color = colors.textDim, weight = FontWeight.SemiBold)
@@ -642,10 +582,41 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             }
         }
-        CardSettingsGroup(s) { pick = "card" }
+        CardSettingsGroup(s, onPickCard = { pick = "card" }, onEditValue = { valueEdit = it })
         Group("界面") {
             SwitchLine("主题色描边", s.strokeEnabled) { v -> Settings.update { it.copy(strokeEnabled = v) } }
             SwitchLine("显示帧率", s.showFps) { v -> Settings.update { it.copy(showFps = v) } }
+        }
+    }
+
+    valueEdit?.let { key ->
+        when (key) {
+            "uiScale" -> DNumberInputDialog(
+                "自定义全局缩放", "${(s.uiScale * 100).roundToInt()}", "%", "输入范围：60 – 150",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val pct = raw.roundToInt().coerceIn(60, 150)
+                scaleCustom = true
+                Settings.update { it.copy(uiScale = pct / 100f, uiScaleAuto = false) }
+                if (raw.roundToInt() != pct) Toast.makeText(ctx, "已限制在 60%–150%", Toast.LENGTH_SHORT).show()
+                valueEdit = null
+            }
+            "cardAlpha" -> DNumberInputDialog(
+                "自定义透明度", "${(s.cardAlpha * 100).roundToInt()}", "%", "输入范围：15 – 100",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val pct = raw.roundToInt().coerceIn(15, 100)
+                Settings.update { it.copy(cardAlpha = pct / 100f) }
+                valueEdit = null
+            }
+            "cardBlur" -> DNumberInputDialog(
+                "自定义磨砂度", "${s.cardBlur.roundToInt()}", "dp", "输入范围：0 – 40",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val blur = raw.roundToInt().coerceIn(0, 40).toFloat()
+                Settings.update { it.copy(cardBlur = blur) }
+                valueEdit = null
+            }
         }
     }
 
@@ -691,7 +662,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
 }
 
 @Composable
-private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit) {
+private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit, onEditValue: (String) -> Unit = {}) {
     val colors = LocalDroid.current
     Group("卡片") {
         SwitchLine("纯色模式（关闭全部透明与磨砂计算）", s.pureColorMode) { v -> Settings.update { it.copy(pureColorMode = v) } }
@@ -707,7 +678,7 @@ private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            DText("${(s.cardAlpha * 100).toInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp))
+            DText("${(s.cardAlpha * 100).toInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp).droidClick { onEditValue("cardAlpha") })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             DText("磨砂度", size = 13.sp, modifier = Modifier.width(48.dp))
@@ -718,7 +689,7 @@ private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            DText("${s.cardBlur.toInt()}", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp))
+            DText("${s.cardBlur.toInt()}", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp).droidClick { onEditValue("cardBlur") })
         }
         SwitchLine("跟随主题色", s.cardFollowTheme) { v -> Settings.update { it.copy(cardFollowTheme = v) } }
         Spacer(Modifier.height(4.dp))
@@ -879,6 +850,23 @@ private fun BackupPage(bottomPadding: Dp, onBack: () -> Unit) {
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
     }
+    val themeExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { out -> out.write(ThemeFile.exportJson().toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+            Toast.makeText(ctx, if (ok) "主题已导出" else "导出失败", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val themeImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val msg = runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                ThemeFile.importJson(text)
+            }.getOrDefault("导入失败")
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        }
+    }
     val containerImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val msg = Backup.importContainer(ctx, uri)
@@ -897,6 +885,14 @@ private fun BackupPage(bottomPadding: Dp, onBack: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             DButton("导入设置备份", onClick = { settingsImporter.launch(arrayOf("*/*")) }, primary = false, modifier = Modifier.fillMaxWidth())
+        }
+        Group("主题备份") {
+            DText("与「外观 → 主题文件」使用相同的导入/导出逻辑与文件格式。", size = 11.5.sp, color = colors.textDim)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DButton("导出主题", onClick = { themeExporter.launch("DroidLinux-theme.json") }, modifier = Modifier.weight(1f))
+                DButton("导入主题", onClick = { themeImporter.launch(arrayOf("*/*")) }, primary = false, modifier = Modifier.weight(1f))
+            }
         }
         Group("容器完整备份") {
             DText("导出整个容器（含系统与全部文件）为独立 tar.gz，可随时导入恢复为新容器。", size = 11.5.sp, color = colors.textDim)
@@ -1020,7 +1016,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.0.9 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.1.0 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
@@ -1082,9 +1078,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
     var shizukuInstalled by remember { mutableStateOf(false) }
     var wirelessStatus by remember { mutableStateOf("未连接") }
     var shizukuStatus by remember { mutableStateOf("未连接") }
-    var subprocessStatus by remember { mutableStateOf("正在本机实测子进程限制…") }
-    var subprocessDetail by remember { mutableStateOf("") }
-    var probing by remember { mutableStateOf(false) }
+    val devOptionsIntent = remember { SubprocessProbe.developerOptionsIntent(ctx) }
     var showWireless by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("192.168.1.100:5555") }
     var pairCode by remember { mutableStateOf("") }
@@ -1098,16 +1092,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             true
         }.getOrDefault(false)
         if (shizukuInstalled) shizukuStatus = "已安装，未授权（需在 Shizuku 中授权本应用）"
-        probing = true
-        val res = withContext(Dispatchers.IO) { runCatching { SubprocessProbe.probe(ctx) }.getOrNull() }
-        probing = false
-        if (res != null) {
-            subprocessStatus = res.summary
-            subprocessDetail = res.detail
-        } else {
-            subprocessStatus = "本机实测失败，请重试"
-            subprocessDetail = ""
-        }
+
     }
 
     SubPage("ADB Shell", "连接无线调试 / Shizuku、子进程设置与临时命令终端", bottomPadding, onBack) {
@@ -1128,42 +1113,31 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             DText("Shizuku：$shizukuStatus", size = 12.sp, color = colors.textDim)
         }
         Group("子进程设置") {
-            DText("当前状态（本机新建几十个真实子进程后观察存活结果）", size = 12.sp, color = colors.textDim)
+            DText("当前状态", size = 12.sp, color = colors.textDim)
             Spacer(Modifier.height(4.dp))
-            DText(if (probing) "正在本机实测，约等待 10 秒观察子进程是否被系统杀掉…" else subprocessStatus, size = 13.sp, color = colors.text, weight = FontWeight.SemiBold)
-            if (subprocessDetail.isNotBlank() && !probing) {
-                Spacer(Modifier.height(4.dp))
-                DText(subprocessDetail, size = 11.sp, color = colors.textDim, lineHeight = 16.sp)
-            }
+            DText("无法测试", size = 15.sp, color = colors.text, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            DText(
+                if (SubprocessProbe.isAndroid14Plus) "本机不执行子进程限制测试；仅检测到 Android 14+，可尝试打开系统开发者选项自行调整。"
+                else "当前系统低于 Android 14，不提供子进程限制测试与开发者选项入口。",
+                size = 11.5.sp, color = colors.textDim
+            )
             Spacer(Modifier.height(6.dp))
-            DButton("重新实测", onClick = {
-                if (probing) return@DButton
-                scope.launch {
-                    probing = true
-                    subprocessStatus = "正在本机实测子进程限制…"
-                    val res = withContext(Dispatchers.IO) { runCatching { SubprocessProbe.probe(ctx) }.getOrNull() }
-                    probing = false
-                    if (res != null) { subprocessStatus = res.summary; subprocessDetail = res.detail }
-                    else subprocessStatus = "本机实测失败，请重试"
-                }
-            }, primary = false, height = 38.dp, enabled = !probing)
-            Spacer(Modifier.height(10.dp))
-            DText("方案一 · Android 14+（开发者选项）", size = 13.sp, weight = FontWeight.Bold, color = colors.primary)
-            DText("进入「设置 → 开发者选项」，开启无线调试后，在“后台检查/子进程限制”相关选项中允许本应用后台运行；或执行下方命令解除 phantom 进程限制：", size = 11.5.sp, color = colors.textDim)
-            Spacer(Modifier.height(4.dp))
-            DText("adb shell device_config put activity_manager max_phantom_processes 2147483647\nadb shell settings put global settings_enable_monitor_phantom_procs false", size = 10.5.sp, color = colors.textDim)
-            Spacer(Modifier.height(10.dp))
-            DText("方案二 · Android 13 及以下（无线调试 / Shizuku）", size = 13.sp, weight = FontWeight.Bold, color = colors.primary)
-            DText("通过无线调试配对（配对码 / 端口）或 Shizuku 授权后，本应用辅助执行同样的子进程限制解除命令；无需自动判断系统版本，两套方案可任选。", size = 11.5.sp, color = colors.textDim)
-            Spacer(Modifier.height(8.dp))
-            DButton("尝试解除限制（需已授权 shell 权限）", onClick = {
-                scope.launch {
-                    val out = withContext(Dispatchers.IO) {
-                        shellExec(arrayOf("/system/bin/sh", "-c", "device_config put activity_manager max_phantom_processes 2147483647 2>&1; settings put global settings_enable_monitor_phantom_procs false 2>&1"))
-                    }
-                    Toast.makeText(ctx, out.take(200), Toast.LENGTH_LONG).show()
-                }
-            }, primary = false, modifier = Modifier.fillMaxWidth())
+            DText(
+                "系统开发者选项：" + when {
+                    devOptionsIntent != null -> "可打开"
+                    SubprocessProbe.isAndroid14Plus -> "不可打开"
+                    else -> "不适用（低于 Android 14）"
+                },
+                size = 12.sp, color = if (devOptionsIntent != null) colors.primary else colors.textDim
+            )
+            if (devOptionsIntent != null) {
+                Spacer(Modifier.height(8.dp))
+                DButton("打开开发者选项", onClick = {
+                    runCatching { ctx.startActivity(devOptionsIntent) }
+                        .onFailure { Toast.makeText(ctx, "无法打开开发者选项", Toast.LENGTH_SHORT).show() }
+                }, primary = false, modifier = Modifier.fillMaxWidth())
+            }
         }
         Group("ADB 命令执行") {
             DText("下方临时终端可直接执行命令并查看输出，不影响主终端会话。", size = 11.5.sp, color = colors.textDim)
@@ -1295,33 +1269,27 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
 
 @Composable
 private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
-    val ctx = LocalContext.current
     val colors = LocalDroid.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-    val upState = Updater.state
-    var lastAutoCheck by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) {
-        // 进入关于页自动检查一次；正在下载/已下载时不打断
-        if (upState is Updater.UpdateState.Idle || upState is Updater.UpdateState.UpToDate || upState is Updater.UpdateState.Failed) {
-            Updater.check(ctx, auto = true)
-        }
-    }
+    val repoUrl = "https://github.com/75164281/droidlinux"
 
-    SubPage("关于", "应用信息、自动更新与开源许可", bottomPadding, onBack) {
-        // ---------- 顶部：左侧应用信息块 + 右侧单独圆角矩形（一分为二，中间留间隔） ----------
+    SubPage("关于", "应用信息、GitHub 仓库与开源许可", bottomPadding, onBack) {
+        // ---------- 顶部：左右完全等宽等高的两个圆角矩形 ----------
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().height(196.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DCard(modifier = Modifier.weight(1.12f), contentPadding = PaddingValues(13.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            DCard(modifier = Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(14.dp)) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Box(
-                        Modifier.size(52.dp).clip(squircle(17.dp)).background(colors.primary.copy(alpha = 0.16f)),
+                        Modifier.size(60.dp).clip(squircle(19.dp)).background(colors.primary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        // 使用真实应用图标（不是占位符号）
                         androidx.compose.ui.viewinterop.AndroidView(
                             factory = { c ->
                                 android.widget.ImageView(c).apply {
@@ -1329,159 +1297,53 @@ private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
                                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                                 }
                             },
-                            modifier = Modifier.size(52.dp).clip(squircle(17.dp))
+                            modifier = Modifier.size(60.dp).clip(squircle(19.dp))
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        DText("DroidLinux", size = 19.sp, weight = FontWeight.Bold, maxLines = 1)
-                        DText("版本 ${BuildConfig.VERSION_NAME}", size = 12.sp, color = colors.primary, weight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.height(9.dp))
-                DText("编译日期 ${BuildConfig.BUILD_DATE} · ${BuildConfig.BUILD_TIME}", size = 11.sp, color = colors.textDim, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
-                DText("作者 YMD", size = 11.sp, color = colors.textDim)
-            }
-            // 右半部分：一个独立圆角矩形，内部一分为二，中间留 8dp 间隔
-            DCard(modifier = Modifier.weight(0.88f), contentPadding = PaddingValues(7.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().height(108.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // 左半：检查更新 / 安装更新
-                    val tileShape = squircle(16.dp)
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(tileShape)
-                            .background(colors.primary.copy(alpha = 0.13f))
-                            .droidClick {
-                                val st = Updater.state
-                                if (st is Updater.UpdateState.Ready) {
-                                    Updater.install(ctx, File(st.file))
-                                } else if (st !is Updater.UpdateState.Checking && st !is Updater.UpdateState.Downloading) {
-                                    Updater.check(ctx, auto = true)
-                                }
-                            }
-                            .padding(horizontal = 5.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        DIcon(Icons.Rounded.SystemUpdate, tint = colors.primary, size = 22.dp)
-                        Spacer(Modifier.height(5.dp))
-                        DText(
-                            when (upState) {
-                                is Updater.UpdateState.Ready -> "安装更新"
-                                is Updater.UpdateState.Downloading -> "更新中"
-                                is Updater.UpdateState.Checking -> "检查中"
-                                else -> "检查更新"
-                            },
-                            size = 11.5.sp, weight = FontWeight.SemiBold, maxLines = 1
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        DText(
-                            when (upState) {
-                                is Updater.UpdateState.Ready -> upState.release.tag
-                                is Updater.UpdateState.Downloading -> "${upState.progress}%"
-                                is Updater.UpdateState.UpToDate -> "已是最新"
-                                is Updater.UpdateState.Checking -> "…"
-                                else -> "GitHub"
-                            },
-                            size = 9.sp, color = colors.textDim, maxLines = 1
-                        )
-                    }
-                    // 右半：GitHub 仓库 / 点 Star
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(tileShape)
-                            .background(colors.secondary.copy(alpha = 0.14f))
-                            .droidClick { runCatching { uriHandler.openUri(Updater.REPO_URL) } }
-                            .padding(horizontal = 5.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        DIcon(Icons.Rounded.Star, tint = colors.secondary, size = 22.dp)
-                        Spacer(Modifier.height(5.dp))
-                        DText("GitHub", size = 11.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                        Spacer(Modifier.height(2.dp))
-                        DText("点个 Star", size = 9.sp, color = colors.textDim, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        // ---------- 自动更新状态 ----------
-        DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(13.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    DText("自动更新", size = 13.5.sp, weight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(12.dp))
+                    DText("DroidLinux ${BuildConfig.VERSION_NAME}", size = 16.sp, weight = FontWeight.SemiBold, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
                     DText(
-                        when (upState) {
-                            is Updater.UpdateState.Idle -> "打开应用后自动检测 GitHub Releases，发现新版本自动下载"
-                            is Updater.UpdateState.Checking -> "正在检查 GitHub 最新版本…"
-                            is Updater.UpdateState.UpToDate -> "当前已是最新版本 ${upState.current}"
-                            is Updater.UpdateState.Downloading -> "发现新版本 ${upState.release.tag}，正在自动下载 ${upState.progress}%"
-                            is Updater.UpdateState.Ready -> "新版本 ${upState.release.tag} 已下载完成，点击「安装更新」即可安装"
-                            is Updater.UpdateState.Failed -> upState.message
-                        },
-                        size = 11.5.sp,
-                        color = when (upState) {
-                            is Updater.UpdateState.Ready -> colors.primary
-                            is Updater.UpdateState.Failed -> colors.error
-                            else -> colors.textDim
-                        }
+                        "编译 ${BuildConfig.BUILD_DATE} ${BuildConfig.BUILD_TIME} · YMD",
+                        size = 9.5.sp, color = colors.textDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
-                if (upState is Updater.UpdateState.Ready) {
-                    Spacer(Modifier.width(8.dp))
-                    DButton("安装更新", onClick = { Updater.install(ctx, File(upState.file)) }, height = 36.dp)
-                } else if (upState !is Updater.UpdateState.Checking && upState !is Updater.UpdateState.Downloading) {
-                    Spacer(Modifier.width(8.dp))
-                    DChip("检查", selected = false, onClick = { Updater.check(ctx, auto = true) })
+            }
+            DCard(modifier = Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(15.dp)) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    DText("关于 DroidLinux", size = 15.sp, weight = FontWeight.SemiBold, color = colors.primary)
+                    Spacer(Modifier.height(8.dp))
+                    DText(
+                        "在 Android 上免 root 运行 Linux 容器的小工具，基于 proot 与轻量 rootfs，原生 Jetpack Compose 界面，面向极客与日常折腾。",
+                        size = 11.5.sp, color = colors.textDim, lineHeight = 17.sp
+                    )
                 }
             }
-            if (upState is Updater.UpdateState.Downloading) {
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(squircle(8.dp)).background(colors.surfaceHigh)) {
-                    Box(Modifier.fillMaxWidth((upState.progress / 100f).coerceIn(0f, 1f)).height(6.dp).clip(squircle(8.dp)).background(colors.primary))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            DText("检测源：${Updater.RELEASE_URL}", size = 10.sp, color = colors.textDim, maxLines = 2)
         }
 
-        // ---------- GitHub 仓库与 Star 提示 ----------
+        // ---------- GitHub 仓库（唯一仓库卡片，不放 Release） ----------
         DCard(
-            onClick = { runCatching { uriHandler.openUri(Updater.REPO_URL) } },
+            onClick = { runCatching { uriHandler.openUri(repoUrl) } },
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp)
+            contentPadding = PaddingValues(15.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(38.dp).clip(squircle(12.dp)).background(colors.secondary.copy(alpha = 0.15f)),
+                    Modifier.size(40.dp).clip(squircle(13.dp)).background(colors.secondary.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
-                ) { DIcon(Icons.Rounded.Star, tint = colors.secondary, size = 20.dp) }
-                Spacer(Modifier.width(10.dp))
+                ) { DIcon(Icons.Rounded.Star, tint = colors.secondary, size = 21.dp) }
+                Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    DText("GitHub 仓库", size = 14.sp, weight = FontWeight.SemiBold)
-                    DText("https://github.com/75164281/droidlinux", size = 11.5.sp, color = colors.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    DText("如果觉得好用，欢迎点一个 Star ★", size = 11.5.sp, color = colors.textDim)
+                    DText("GitHub 仓库", size = 14.5.sp, weight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    DText(repoUrl, size = 11.5.sp, color = colors.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(2.dp))
+                    DText("觉得好用的话，点一个 Star 就行了 ★", size = 11.5.sp, color = colors.textDim)
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(squircle(12.dp)).background(colors.surfaceHigh.copy(alpha = 0.45f))
-                    .droidClick { runCatching { uriHandler.openUri(Updater.RELEASE_URL) } }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DText("Release 更新页面", size = 12.sp, color = colors.text, modifier = Modifier.weight(1f))
-                DText(Updater.RELEASE_URL, size = 10.sp, color = colors.primary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f))
             }
         }
 
@@ -1491,7 +1353,7 @@ private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
             OssRow("AndroidLiquidGlass (backdrop)", "Apache-2.0", "液态玻璃实时模糊、高光、投影", "https://github.com/Kyant0/AndroidLiquidGlass")
             OssRow("Jetpack Compose / Material 3", "Apache-2.0", "声明式原生界面与 Material 组件", "https://github.com/androidx/androidx")
             OssRow("Kotlin", "Apache-2.0", "开发语言", "https://github.com/JetBrains/kotlin")
-            OssRow("Termux proot（本地修补）", "GPL-2.0", "免 root 运行 Linux 容器；0.0.9 修补 /proc/self/exe 与 uutils coreutils 兼容", "https://github.com/termux/proot")
+            OssRow("Termux proot（本地修补）", "GPL-2.0", "免 root 运行 Linux 容器；修补 /proc/self/exe 与 uutils coreutils 兼容", "https://github.com/termux/proot")
             OssRow("libandroid-shmem", "Apache-2.0", "proot SysV 共享内存支持", "https://github.com/termux/libandroid-shmem")
             OssRow("Samba talloc", "LGPL-3.0", "proot 内存分配库", "https://talloc.samba.org/")
             OssRow("Apache Commons Compress", "Apache-2.0", "tar 解压", "https://github.com/apache/commons-compress")

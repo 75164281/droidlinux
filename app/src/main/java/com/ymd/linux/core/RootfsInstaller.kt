@@ -217,7 +217,7 @@ object RootfsInstaller {
             // 不设固定读取超时：慢速下载不被切断（断线由异常触发自动重连）
             c.readTimeout = 0
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "DroidLinux/0.0.9 (Android)")
+            c.setRequestProperty("User-Agent", "DroidLinux/0.1.0 (Android)")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (rangeStart > 0) c.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = c.responseCode

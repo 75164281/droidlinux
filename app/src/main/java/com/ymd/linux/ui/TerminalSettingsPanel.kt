@@ -88,6 +88,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
     var palettePicker by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var fontSizeEdit by remember { mutableStateOf(false) }
     val rows = remember(s.keybarRows) { KeybarConfig.decode(s.keybarRows) }
 
     fun saveRows(newRows: List<List<String>>) {
@@ -107,16 +108,17 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                DText(String.format(Locale.US, "%.1f", s.termFontSize), size = 12.sp, color = colors.primary, modifier = Modifier.width(30.dp))
+                DText(String.format(Locale.US, "%.1f", s.termFontSize), size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp).droidClick { fontSizeEdit = true })
             }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DText("光标", size = 14.sp, modifier = Modifier.width(48.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((i, n) in listOf("方块", "竖线", "下划线").withIndex()) {
-                        DChip(n, selected = s.termCursor == i, onClick = { Settings.update { it.copy(termCursor = i) } })
-                    }
-                }
+                DText("光标", size = 14.sp, modifier = Modifier.width(42.dp))
+                DSlideSelector(
+                    options = listOf("方块", "竖线", "下划线"),
+                    selected = s.termCursor.coerceIn(0, 2),
+                    onSelect = { i -> Settings.update { it.copy(termCursor = i) } },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -196,22 +198,18 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
         // ---------------- 历史 ----------------
         DSectionTitle("历史")
         DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val unlimited = s.termScrollback <= 0
-                DChip("无限", selected = unlimited, onClick = {
-                    Settings.update { it.copy(termScrollback = -1) }
-                    TerminalHistory.setMaxHistory(-1)
-                })
-                for (n in listOf(1000, 2000, 5000, 10000)) {
-                    DChip("$n 行", selected = s.termScrollback == n, onClick = {
-                        Settings.update { it.copy(termScrollback = n) }
-                        TerminalHistory.setMaxHistory(n)
-                    })
+            val historyOptions = listOf("无限", "1000 行", "2000 行", "5000 行", "10000 行")
+            val historyValues = listOf(-1, 1000, 2000, 5000, 10000)
+            val historyIndex = historyValues.indexOf(s.termScrollback).let { if (it < 0) 0 else it }
+            DSlideSelector(
+                options = historyOptions,
+                selected = historyIndex,
+                onSelect = { i ->
+                    val n = historyValues[i]
+                    Settings.update { it.copy(termScrollback = n) }
+                    TerminalHistory.setMaxHistory(n)
                 }
-            }
+            )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DButton(
@@ -388,6 +386,20 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                     }, height = 40.dp)
                 }
             }
+        }
+    }
+
+    if (fontSizeEdit) {
+        DNumberInputDialog(
+            title = "自定义终端字号",
+            initial = String.format(Locale.US, "%.1f", s.termFontSize),
+            suffix = "sp",
+            hint = "输入范围：4 – 24",
+            onDismiss = { fontSizeEdit = false }
+        ) { raw ->
+            val v = (Math.round(raw * 10f) / 10f).coerceIn(4f, 24f)
+            Settings.update { it.copy(termFontSize = v) }
+            fontSizeEdit = false
         }
     }
 

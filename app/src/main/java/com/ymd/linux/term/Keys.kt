@@ -458,9 +458,10 @@ fun VirtualKeyboard(
     val rows = if (layer == 0) WIN_ABC_ROWS else WIN_SYM_ROWS
     val cols = 15f
     val gapRatio = 0.16f
-    // 大屏（>=600dp）或横屏：现代方形键帽；小屏竖屏：回归原本较高、圆角更圆的矩形键帽，手指更好按
-    val largeOrLandscape = configuration.screenWidthDp >= 600 || configuration.screenWidthDp > configuration.screenHeightDp
-    val keyAspect = if (largeOrLandscape) 1.0f else 1.36f
+    // 只有大屏（>=600dp）或悬浮模式使用宽高一致的正方形键帽；
+    // 小屏设备无论竖屏/横屏都用横向更长一点的键帽（高度 < 宽度），避免按键过高占空间
+    val squareKeys = floating || configuration.screenWidthDp >= 600
+    val keyAspect = if (squareKeys) 1.0f else 0.74f
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val availPx = constraints.maxWidth.toFloat()
@@ -470,7 +471,7 @@ fun VirtualKeyboard(
         val cellDp = with(density) { cellPx.toDp() }
         val gapDp = with(density) { gapPx.toDp() }
         val keyHeightDp = with(density) { keyPx.toDp() }
-        val keyRadius = (cellDp.value * (if (largeOrLandscape) 0.32f else 0.27f)).coerceIn(6f, 12f).dp
+        val keyRadius = (cellDp.value * (if (squareKeys) 0.32f else 0.27f)).coerceIn(6f, 12f).dp
         val innerPadPx = with(density) { 4.dp.toPx() }
 
         // 收集两个图层所有可能出现的文字，按各自键宽（支持小数格）计算统一字号
@@ -507,7 +508,7 @@ fun VirtualKeyboard(
             cellPx = cellPx,
             gapPx = gapPx,
             innerPaddingPx = innerPadPx,
-            capSp = if (largeOrLandscape) 13.5f else 13f
+            capSp = if (squareKeys) 13.5f else 12.5f
         )
 
         val headerHeight = (keyPx * 0.58f).coerceAtLeast(with(density) { 24.dp.toPx() })
@@ -515,41 +516,44 @@ fun VirtualKeyboard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(gapDp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().height(with(density) { headerHeight.toDp() }),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DText(
-                    if (floating) "电脑键盘 · 悬浮" else "电脑键盘",
-                    size = 12.sp,
-                    color = colors.textDim,
-                    weight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.weight(1f))
-                if (floating && onFloatToggle != null) {
+            if (!floating) {
+                Row(
+                    Modifier.fillMaxWidth().height(with(density) { headerHeight.toDp() }),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DText(
+                        if (floating) "电脑键盘 · 悬浮" else "电脑键盘",
+                        size = 12.sp,
+                        color = colors.textDim,
+                        weight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (floating && onFloatToggle != null) {
+                        val chipShape = squircle(9.dp)
+                        Box(
+                            Modifier
+                                .clip(chipShape)
+                                .background(DroidPalette.desaturate(colors.primary, 0.4f).copy(alpha = 0.18f))
+                                .then(if (stroke) Modifier.border(1.dp, colors.outline, chipShape) else Modifier)
+                                .clickable(onClick = onFloatToggle)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            DText("悬浮●", size = 11.5.sp, color = colors.text, weight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     val chipShape = squircle(9.dp)
                     Box(
                         Modifier
                             .clip(chipShape)
-                            .background(DroidPalette.desaturate(colors.primary, 0.4f).copy(alpha = 0.18f))
                             .then(if (stroke) Modifier.border(1.dp, colors.outline, chipShape) else Modifier)
-                            .clickable(onClick = onFloatToggle)
+                            .clickable(onClick = onBack)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        DText("悬浮●", size = 11.5.sp, color = colors.text, weight = FontWeight.SemiBold)
+                        DText("返回工具栏", size = 11.5.sp, color = colors.text.copy(alpha = 0.86f), weight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.width(8.dp))
                 }
-                val chipShape = squircle(9.dp)
-                Box(
-                    Modifier
-                        .clip(chipShape)
-                        .then(if (stroke) Modifier.border(1.dp, colors.outline, chipShape) else Modifier)
-                        .clickable(onClick = onBack)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    DText("返回工具栏", size = 11.5.sp, color = colors.text.copy(alpha = 0.86f), weight = FontWeight.SemiBold)
-                }
+
             }
 
             rows.forEach { row ->

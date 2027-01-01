@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -30,6 +31,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +41,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -59,6 +64,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -70,11 +77,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ymd.linux.core.KeybarConfig
+import com.ymd.linux.core.Logs
 import com.ymd.linux.core.Settings
 import com.ymd.linux.term.ImeHelper
 import com.ymd.linux.term.TerminalEditText
@@ -140,7 +149,7 @@ fun TerminalScreen(
     var fontSize by remember(session) { mutableFloatStateOf(settings.termFontSize) }
     var lastZoomAt by remember { mutableLongStateOf(0L) }
     var vkOffset by remember { mutableStateOf(IntOffset.Zero) }
-    var vkZoom by remember { mutableFloatStateOf(if (landscape) 0.84f else 0.94f) }
+    var vkZoom by remember { mutableFloatStateOf(if (landscape) 0.76f else 0.86f) }
     var vkLocked by remember { mutableStateOf(false) }
     // 电脑键盘：横屏默认悬浮；工具栏有自己的悬浮状态
     var vkFloating by remember { mutableStateOf(false) }
@@ -155,7 +164,7 @@ fun TerminalScreen(
         view.keepScreenOn = settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
-    // 每 1.5s 采样会话内存 / CPU；不再显示 FPS
+    // 每 1 秒按容器子进程汇总采样内存 / CPU；不再显示 FPS
     LaunchedEffect(session) {
         while (true) {
             try {
@@ -163,14 +172,17 @@ fun TerminalScreen(
                 memMb = m
                 cpuPct = if (session.state == TerminalSession.State.RUNNING) c else 0f
             } catch (_: Throwable) {}
-            delay(1500)
+            delay(1000)
         }
     }
-    // 外部设置页改字号时实时同步；双指缩放期间不回写冲突
+    // 字体大小变化（设置或双指缩放）立即同步，TerminalView 会按新字宽高立刻重排列数并刷新
     LaunchedEffect(settings.termFontSize) {
-        if (System.currentTimeMillis() - lastZoomAt > 500 && abs(settings.termFontSize - fontSize) > 0.01f) {
-            fontSize = settings.termFontSize
-        }
+        if (abs(settings.termFontSize - fontSize) > 0.01f) fontSize = settings.termFontSize
+    }
+    // 横屏默认展开信息栏；竖屏默认收起
+    LaunchedEffect(landscape) {
+        infoExpanded = landscape
+        stripOpen = false
     }
     // 横屏进入「信息栏收成长条」条件时自动收起已展开的长条面板
     val infoStrip = landscape && (imeVisible || vkFloating || barFloating)
@@ -247,8 +259,8 @@ fun TerminalScreen(
     val leftHalf = screenW / 2
     // 横屏工具栏与键盘统一为同一宽度和占用高度（再缩小）
     val landPanelW = (leftHalf - 14.dp).coerceIn(230.dp, 336.dp)
-    val landPanelH = 164.dp
-    val stripW = 46.dp
+    val landPanelH = 146.dp
+    val stripW = 176.dp
     val landLeftPad = if (infoStrip) stripW + 8.dp else leftHalf + 8.dp
 
     val vkFloatWidth = if (landscape) {
@@ -283,11 +295,13 @@ fun TerminalScreen(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(style.bg).imePadding()) {
+    Box(Modifier.fillMaxSize().background(style.bg)) {
+      // 0.1.0 系统栏/刘海/输入法统一安全区：背景仍铺满到系统栏后面，所有终端内容与键盘不穿模
+      Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
 
         if (!landscape) {
             // ================= 竖屏：终端内容 + 底部工具栏/键盘/信息栏 =================
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 TerminalView(
                     session = session,
                     style = style,
@@ -389,31 +403,20 @@ fun TerminalScreen(
                 onSwipeSwitch = { dir -> if (dir > 0) onSwitchNext() else onSwitchPrev() }
             )
 
-            // 左半信息区 / 长条
+            // 左半信息区 / 悬浮模式下加宽的信息条
             if (infoStrip) {
-                if (stripOpen) {
-                    // 长条下方展开入口点开：临时展开面板浮在左上，仍不改变终端右侧/左侧留白
-                    TerminalInfoExpanded(
-                        session = session, memMb = memMb, cpuPct = cpuPct,
-                        rows = termRows, cols = termCols, fontSize = fontSize,
-                        landscape = true,
-                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
-                            .padding(start = 6.dp, top = 4.dp).width(leftHalf - 12.dp),
-                        onBack = onClose, onToggle = { stripOpen = false }
-                    )
-                } else {
-                    TerminalInfoStrip(
-                        session = session, rows = termRows, cols = termCols,
-                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
-                            .padding(start = 4.dp, top = 4.dp, bottom = 6.dp).width(stripW),
-                        onBack = onClose, onExpand = { stripOpen = true }
-                    )
-                }
+                TerminalInfoStrip(
+                    session = session, memMb = memMb, cpuPct = cpuPct,
+                    rows = termRows, cols = termCols,
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
+                        .padding(start = 6.dp, top = 4.dp).width(stripW),
+                    onBack = onClose
+                )
             } else {
-                // 左上半：信息栏（收纳只显示系统 + 终端大小，不显示内存/FPS）
+                // 左上半：信息栏（与工具栏同宽同左边界，默认展开）
                 Box(
                     Modifier.align(Alignment.TopStart).statusBarsPadding()
-                        .padding(start = 6.dp, top = 4.dp).width(leftHalf - 12.dp)
+                        .padding(start = 6.dp, top = 4.dp).width(landPanelW)
                 ) {
                     AnimatedContent(
                         targetState = infoExpanded,
@@ -525,35 +528,36 @@ fun TerminalScreen(
                         .terminalGlass(shapePanel, colors.surface.copy(alpha = 0.30f), 24, 24, strokeOn, colors.outline)
                         .padding(horizontal = 2.dp, vertical = 2.dp)
                 ) {
-                    // 悬浮窗口共用标题栏：拖动空白 + 实时切换「工具栏 / 电脑键盘」+ 缩放/锁定/停靠/复位
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(34.dp).padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        DChip("工具栏", selected = vkMode == 0, onClick = {
-                            if (vkMode != 0) {
-                                vkMode = 0; barFloating = true; vkFloating = false; vkOffset = IntOffset.Zero
-                            }
-                        })
-                        DChip("电脑键盘", selected = vkMode == 1, onClick = {
-                            if (vkMode != 1) {
-                                vkMode = 1; vkFloating = true; barFloating = false; vkOffset = IntOffset.Zero
-                            }
-                        })
-                        if (vkLocked) DText("已锁定", size = 9.sp, color = colors.textDim)
-                        DChip("－", selected = false, onClick = { vkZoom = (vkZoom - 0.08f).coerceIn(0.55f, 1.4f) })
-                        DText("${(vkZoom * 100).toInt()}%", size = 9.sp, color = colors.textDim)
-                        DChip("＋", selected = false, onClick = { vkZoom = (vkZoom + 0.08f).coerceIn(0.55f, 1.4f) })
-                        DChip(if (vkLocked) "解锁" else "锁定", selected = vkLocked, onClick = { vkLocked = !vkLocked })
-                        DChip("停靠", selected = false, onClick = {
-                            if (vkMode == 0) barFloating = false else vkFloating = false
-                            vkOffset = IntOffset.Zero
-                        })
-                        DChip("复位", selected = false, onClick = {
-                            vkOffset = IntOffset.Zero
-                            vkZoom = if (landscape) 0.84f else 0.94f
-                        })
+                    // 悬浮窗口顶栏：左上角直接切换按钮，正中间缩放，右侧锁定（无停靠、无滚动、无已锁定文字）
+                    Box(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 2.dp)) {
+                        // 左上角：切换工具栏 / 电脑键盘
+                        Box(
+                            Modifier.align(Alignment.CenterStart).size(34.dp).clip(squircle(11.dp))
+                                .background(colors.primary.copy(alpha = 0.14f))
+                                .droidClick {
+                                    if (vkMode == 0) { vkMode = 1; vkFloating = true; barFloating = false }
+                                    else { vkMode = 0; barFloating = true; vkFloating = false }
+                                    vkOffset = IntOffset.Zero
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { DText(if (vkMode == 0) "⌨" else "▤", size = 15.sp, color = colors.primary, weight = FontWeight.Bold) }
+                        // 正中间：缩小 / 百分比 / 放大
+                        Row(
+                            Modifier.align(Alignment.Center),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            DChip("－", selected = false, onClick = { vkZoom = (vkZoom - 0.06f).coerceIn(0.5f, 1.4f) })
+                            DText("${(vkZoom * 100).toInt()}%", size = 9.5.sp, color = colors.textDim)
+                            DChip("＋", selected = false, onClick = { vkZoom = (vkZoom + 0.06f).coerceIn(0.5f, 1.4f) })
+                        }
+                        // 右侧：锁定
+                        Box(
+                            Modifier.align(Alignment.CenterEnd).size(34.dp).clip(squircle(11.dp))
+                                .background(if (vkLocked) colors.primary.copy(alpha = 0.22f) else colors.surfaceHigh.copy(alpha = 0.55f))
+                                .droidClick { vkLocked = !vkLocked },
+                            contentAlignment = Alignment.Center
+                        ) { DText(if (vkLocked) "🔒" else "🔓", size = 13.sp, color = if (vkLocked) colors.primary else colors.textDim) }
                     }
                     if (vkMode == 0) {
                         keybar(onHide = { barFloating = false; showBar = false })
@@ -599,6 +603,7 @@ fun TerminalScreen(
             },
             modifier = Modifier.size(1.dp).alpha(0f)
         )
+      }
     }
 }
 
@@ -686,7 +691,7 @@ private fun TerminalInfoCompact(
     }
 }
 
-/** 展开态信息面板：内存、CPU、终端行列/尺寸 + 可滚动迷你实时日志 */
+/** 展开态信息面板：内存/CPU 圆环、终端行列/字号 + 单行可滚动实时日志 */
 @Composable
 private fun TerminalInfoExpanded(
     session: TerminalSession,
@@ -704,86 +709,126 @@ private fun TerminalInfoExpanded(
     val shape = squircle(18.dp)
     var panel = Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = 0.96f))
     if (Settings.state.strokeEnabled) panel = panel.border(1.dp, colors.outline, shape)
-    Column(panel.padding(10.dp)) {
+    Column(panel.padding(if (landscape) 8.dp else 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回后台", tint = colors.text, size = 32.dp)
+            DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回后台", tint = colors.text, size = 30.dp, iconSize = 18.dp)
             Box(Modifier.size(7.dp).clip(CircleShape).background(stateDotColor(session)))
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                DText(session.container.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                DText(stateLabel(session), size = 9.5.sp, color = colors.textDim)
+                DText(session.container.name, size = 12.5.sp, weight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DText(stateLabel(session), size = 9.5.sp, color = colors.textDim, maxLines = 1)
             }
-            StatusTag("内存 ${memMb}MB")
-            Spacer(Modifier.width(4.dp))
-            StatusTag("CPU ${"%.1f".format(cpuPct)}%")
             Box(
-                Modifier.size(32.dp).clip(squircle(12.dp)).droidClick(onToggle),
+                Modifier.size(30.dp).clip(squircle(11.dp)).droidClick(onToggle),
                 contentAlignment = Alignment.Center
             ) {
-                DIcon(Icons.Rounded.ExpandMore, contentDescription = "收起信息栏", tint = colors.primary, size = 22.dp)
+                DIcon(Icons.Rounded.ExpandMore, contentDescription = "收起信息栏", tint = colors.primary, size = 20.dp)
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(squircle(10.dp)).background(colors.surfaceHigh.copy(alpha = 0.45f))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DText(
-                if (rows > 0 && cols > 0) "终端大小 ${cols} 列 × ${rows} 行" else "终端大小：计算中…",
-                size = 11.sp, color = colors.text, weight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.weight(1f))
-            DText("字号 ${"%.1f".format(fontSize)}sp", size = 10.sp, color = colors.textDim)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RingStat(value = "${memMb}M", fraction = (memMb / 512f).coerceIn(0f, 1f), label = "内存", sizeDp = if (landscape) 42.dp else 46.dp)
+            Spacer(Modifier.width(6.dp))
+            RingStat(value = "${"%.1f".format(cpuPct)}%", fraction = (cpuPct / 100f).coerceIn(0f, 1f), label = "CPU", sizeDp = if (landscape) 42.dp else 46.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                DText(
+                    if (rows > 0 && cols > 0) "终端 ${cols}列 × ${rows}行" else "终端大小计算中…",
+                    size = 11.sp, color = colors.text, weight = FontWeight.SemiBold, maxLines = 1
+                )
+                Spacer(Modifier.height(3.dp))
+                DText("字号 ${"%.1f".format(fontSize)}sp", size = 10.sp, color = colors.textDim, maxLines = 1)
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        DText("实时日志（可上下滚动）", size = 10.sp, color = colors.textDim)
-        Spacer(Modifier.height(3.dp))
-        DLogsPanel(Modifier.fillMaxWidth().height(if (landscape) 96.dp else 112.dp))
+        Spacer(Modifier.height(4.dp))
+        SingleLineLogs(Modifier.fillMaxWidth().height(if (landscape) 19.dp else 22.dp))
     }
 }
 
-/** 横屏长条：悬浮键盘/工具栏/输入法打开时信息栏自动收成左侧一长条，底部保留展开入口 */
+@Composable
+private fun RingStat(value: String, fraction: Float, label: String, sizeDp: Dp = 42.dp) {
+    val colors = LocalDroid.current
+    val f = fraction.coerceIn(0f, 1f)
+    Box(Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+            val strokeW = 3.6.dp.toPx()
+            drawCircle(color = colors.outline.copy(alpha = 0.55f), style = Stroke(strokeW))
+            drawArc(
+                color = colors.primary,
+                startAngle = -90f,
+                sweepAngle = 360f * f,
+                useCenter = false,
+                style = Stroke(strokeW, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            DText(value, size = 8.sp, weight = FontWeight.Bold, color = colors.text, maxLines = 1)
+            DText(label, size = 7.sp, color = colors.textDim, maxLines = 1)
+        }
+    }
+}
+
+/** 实时只显示 1 行，可上下滚动查看历史日志 */
+@Composable
+private fun SingleLineLogs(modifier: Modifier = Modifier) {
+    val colors = LocalDroid.current
+    val entries = Logs.entries
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (entries.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.CenterStart) {
+            DText("暂无日志", size = 9.5.sp, color = colors.textDim, maxLines = 1)
+        }
+        return
+    }
+    LazyColumn(state = listState, modifier = modifier) {
+        items(entries.reversed()) { e ->
+            DText(
+                "${e.level}/${e.tag}: ${e.msg}",
+                size = 9.5.sp,
+                color = if (e.level == "E") colors.error else colors.textDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                family = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)
+            )
+        }
+    }
+}
+
+/** 横屏悬浮键盘/工具栏/输入法打开时的加宽信息条：名称、状态、终端大小、内存/CPU 圆环（不含设置和日志） */
 @Composable
 private fun TerminalInfoStrip(
     session: TerminalSession,
+    memMb: Int,
+    cpuPct: Float,
     rows: Int,
     cols: Int,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit,
-    onExpand: () -> Unit
+    onBack: () -> Unit
 ) {
     val colors = LocalDroid.current
-    val shape = squircle(18.dp)
-    var bar = Modifier.fillMaxHeight().clip(shape).background(colors.surface.copy(alpha = 0.92f))
+    val shape = squircle(16.dp)
+    var bar = Modifier.clip(shape).background(colors.surface.copy(alpha = 0.94f))
     if (Settings.state.strokeEnabled) bar = bar.border(1.dp, colors.outline, shape)
-    Column(
-        modifier.then(bar).padding(vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回后台", tint = colors.text, size = 30.dp, iconSize = 18.dp)
-        Box(Modifier.size(7.dp).clip(CircleShape).background(stateDotColor(session)))
-        Spacer(Modifier.height(3.dp))
-        // 竖排显示运行系统名称
-        DText(
-            session.container.name.take(7).toCharArray().joinToString("\n"),
-            size = 10.5.sp, color = colors.text, weight = FontWeight.SemiBold,
-            align = TextAlign.Center, lineHeight = 13.sp, maxLines = 14
-        )
-        Spacer(Modifier.height(4.dp))
-        DText(
-            if (rows > 0 && cols > 0) "${cols}\n×\n${rows}" else "…",
-            size = 8.5.sp, color = colors.textDim, align = TextAlign.Center, lineHeight = 10.sp
-        )
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier.size(34.dp).clip(squircle(12.dp)).background(colors.primary.copy(alpha = 0.12f)).droidClick(onExpand),
-            contentAlignment = Alignment.Center
-        ) {
-            DIcon(
-                Icons.Rounded.ExpandMore, contentDescription = "展开信息栏", tint = colors.primary, size = 22.dp,
-                modifier = Modifier.graphicsLayer { rotationZ = 180f }
+    Column(modifier.then(bar).padding(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回后台", tint = colors.text, size = 28.dp, iconSize = 17.dp)
+            Box(Modifier.size(7.dp).clip(CircleShape).background(stateDotColor(session)))
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f)) {
+                DText(session.container.name, size = 12.sp, weight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DText(stateLabel(session), size = 9.5.sp, color = colors.textDim, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DText(
+                if (rows > 0 && cols > 0) "${cols}列 × ${rows}行" else "大小计算中…",
+                size = 10.sp, color = colors.textDim, maxLines = 1, modifier = Modifier.weight(1f)
             )
+            RingStat("${memMb}M", (memMb / 512f).coerceIn(0f, 1f), "内存", 36.dp)
+            Spacer(Modifier.width(4.dp))
+            RingStat("${"%.0f".format(cpuPct)}%", (cpuPct / 100f).coerceIn(0f, 1f), "CPU", 36.dp)
         }
     }
 }

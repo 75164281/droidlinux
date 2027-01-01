@@ -5,7 +5,13 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -91,7 +97,6 @@ fun DistrosScreen(
     var localUri by remember { mutableStateOf<Uri?>(null) }
     var localFileName by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<Distro?>(null) }
-    var showMoreList by remember { mutableStateOf(false) }
     val tasks = InstallManager.tasks
 
     fun queryDisplayName(uri: Uri): String {
@@ -174,14 +179,13 @@ fun DistrosScreen(
     }
 
     val direct = remember(distros) {
-        distros.filter { !it.more }.sortedWith(
+        distros.sortedWith(
             compareBy(
                 { when (it.id) { "fedora" -> 0; "ubuntu" -> 1; else -> 2 } },
                 { it.name.lowercase(Locale.US) }
             )
         )
     }
-    val more = remember(distros) { distros.filter { it.more } }
     val customTasks = tasks.filter { t -> distros.none { d -> t.distro.id == d.id || t.distro.id.startsWith(d.id + "@") } }
 
     val curDetail = detail
@@ -205,7 +209,7 @@ fun DistrosScreen(
     } else {
         Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
             Box(Modifier.fillMaxWidth()) {
-                DPageHeader("下载系统", "主页推荐 11 个系统，实时读取版本；更多发行版在页面底部")
+                DPageHeader("下载系统", "全部 ${direct.size} 个可用系统实时读取版本，展开即可选择版本")
                 DIconButton(
                     icon = Icons.Rounded.Settings,
                     onClick = onOpenDownloadSettings,
@@ -237,62 +241,6 @@ fun DistrosScreen(
                         onOpen = { taskOf(d)?.let { onOpenTerminal(it.container) } },
                         onDismiss = { taskOf(d)?.let { InstallManager.dismiss(ctx, it) } }
                     )
-                }
-                // 页面底部「更多」：不实时、不预加载
-                item {
-                    val moreArrow by animateFloatAsState(if (showMoreList) 180f else 0f, Motion.spatial(), label = "moreArrow")
-                    val moreProgress by animateFloatAsState(if (showMoreList) 1f else 0f, Motion.spatial(), label = "moreCard")
-                    DCard(
-                        onClick = { showMoreList = !showMoreList },
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(14.dp),
-                        monetProgress = moreProgress
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(42.dp).clip(squircle(14.dp)).background(colors.secondary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                DIcon(Icons.Rounded.Add, tint = colors.secondary, size = 22.dp)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                DText("更多系统", size = 15.sp, weight = FontWeight.Bold)
-                                DText("共 ${more.size} 个可读取版本的更多发行版 · 点击展开（不设镜像站，点开具体系统才实时获取）", size = 11.5.sp, color = colors.textDim, maxLines = 2)
-                            }
-                            DIcon(Icons.Rounded.ExpandMore, contentDescription = if (showMoreList) "收起" else "展开", tint = colors.textDim, size = 22.dp, modifier = Modifier.graphicsLayer { rotationZ = moreArrow })
-                        }
-                        MonetExpandContent(visible = showMoreList, contentPadding = PaddingValues(top = 10.dp)) {
-                            Column(
-                                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                for (m in more) {
-                                    Row(
-                                        Modifier.fillMaxWidth().clip(squircle(14.dp))
-                                            .background(colors.surfaceHigh.copy(alpha = 0.55f))
-                                            .droidClick { detail = m }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        DistroLogoBadge(m.id, size = 30.dp)
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                DText(m.name, size = 13.sp, weight = FontWeight.SemiBold)
-                                                if (m.experimental) {
-                                                    Spacer(Modifier.width(6.dp))
-                                                    DText("实验性", size = 9.5.sp, color = colors.secondary, weight = FontWeight.Bold)
-                                                }
-                                            }
-                                            DText(m.desc, size = 10.5.sp, color = colors.textDim, maxLines = 1)
-                                        }
-                                        DText("获取版本 ›", size = 11.sp, color = colors.primary)
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
                 item { DSectionTitle("自定义安装") }
                 item {
@@ -388,7 +336,8 @@ private fun DistroCard(
     val chosen = selected ?: latest
     val isLatest = chosen == null || latest == null || (chosen.label == latest.label && chosen.url == latest.url)
     val arrow by animateFloatAsState(if (expanded) 180f else 0f, Motion.spatial(), label = "versionArrow")
-    DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), monetProgress = if (expanded) 1f else 0f) {
+    val expandProgress by animateFloatAsState(if (expanded) 1f else 0f, Motion.spatial(), label = "versionCardTint")
+    DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), monetProgress = expandProgress) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DistroLogoBadge(d.id, size = 44.dp)
             Spacer(Modifier.width(12.dp))
@@ -400,6 +349,10 @@ private fun DistroCard(
                         Box(Modifier.clip(squircle(50.dp)).background(colors.primary.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                             DText("置顶推荐", size = 10.sp, color = colors.primary, weight = FontWeight.Bold, maxLines = 1)
                         }
+                    }
+                    if (d.experimental) {
+                        Spacer(Modifier.width(6.dp))
+                        DText("实验性", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
@@ -414,33 +367,60 @@ private fun DistroCard(
                 DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = 2)
             }
         }
-        // 0.0.9 版本抽屉：莫奈配色展开动画 + 嵌套滚动隔离 + 最新在最上/最老在最下 + 显示大小 MB
-        MonetExpandContent(visible = expanded, contentPadding = PaddingValues(top = 8.dp)) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (loading) DText("正在获取版本列表…", size = 11.5.sp, color = colors.textDim)
-                if (!loading && versions.isEmpty()) DText("这个系统暂时没有可用的 ARM64 rootfs", size = 11.5.sp, color = colors.textDim)
-                for ((idx, v) in sized.withIndex()) {
-                    val isSel = chosen?.label == v.label && chosen?.url == v.url
-                    val isNewest = idx == 0
-                    Row(
-                        Modifier.fillMaxWidth().clip(squircle(12.dp))
-                            .background(if (isSel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
-                            .droidClick { onSelect(v); expanded = false }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DText(v.label, size = 12.5.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
-                        if (v.note.isNotBlank()) DText(v.note, size = 10.sp, color = colors.textDim)
-                        if (v.sizeText.isNotBlank()) {
-                            Spacer(Modifier.width(6.dp))
-                            DText(v.sizeText, size = 10.sp, color = colors.textDim)
+        // 0.1.0 版本抽屉：与终端配色 / 莫奈取色一致的抽屉 UI；展开时高亮整张系统卡片
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(Motion.spatial()) + fadeIn(tween(180)),
+            exit = shrinkVertically(Motion.spatial()) + fadeOut(tween(140))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outline.copy(alpha = 0.55f)))
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (loading) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(squircle(13.dp)).background(colors.surfaceHigh.copy(alpha = 0.45f)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) { DText("正在获取版本列表…", size = 12.5.sp, color = colors.textDim) }
+                    }
+                    if (!loading && versions.isEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(squircle(13.dp)).background(colors.surfaceHigh.copy(alpha = 0.45f)).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) { DText("这个系统暂时没有可用的 ARM64 rootfs", size = 12.5.sp, color = colors.textDim) }
+                    }
+                    for ((idx, v) in sized.withIndex()) {
+                        val isSel = chosen?.label == v.label && chosen?.url == v.url
+                        val isNewest = idx == 0
+                        val sub = buildString {
+                            if (v.note.isNotBlank()) append(v.note)
+                            if (v.note.isNotBlank()) append(" · ")
+                            if (v.sizeText.isNotBlank()) append(v.sizeText) else append("ARM64 rootfs")
                         }
-                        if (isNewest) {
-                            Spacer(Modifier.width(6.dp))
-                            DText("最新", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold)
+                        Row(
+                            Modifier.fillMaxWidth().clip(squircle(13.dp))
+                                .background(if (isSel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.45f))
+                                .droidClick { onSelect(v); expanded = false }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(58.dp, 30.dp).clip(squircle(8.dp)).background(colors.primary.copy(alpha = 0.10f))
+                                    .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, squircle(8.dp)) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) { DistroLogoBadge(d.id, size = 22.dp) }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                DText(v.label, size = 13.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                                DText(sub, size = 9.5.sp, color = colors.textDim, maxLines = 1)
+                            }
+                            when {
+                                isSel -> DText("当前", size = 10.5.sp, color = colors.primary, weight = FontWeight.SemiBold)
+                                isNewest -> DText("最新", size = 10.sp, color = colors.secondary, weight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -519,15 +499,16 @@ private fun DistroDetailPage(
     val latest = versions.firstOrNull()
     val chosen = selected ?: latest
     val isLatest = chosen != null && latest != null && chosen.label == latest.label && chosen.url == latest.url
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp, top = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            DIconButton(Icons.Rounded.ArrowBack, onClick = onBack, description = "返回", tint = colors.text)
-            DistroLogoBadge(d.id, size = 38.dp)
+        Row(Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp, top = if (compact) 12.dp else 48.dp), verticalAlignment = Alignment.Top) {
+            BackChevron(onBack, Modifier.padding(top = 2.dp))
+            DistroLogoBadge(d.id, size = if (compact) 34.dp else 38.dp)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                DText(d.name, size = 27.sp, weight = FontWeight.SemiBold)
-                Box(Modifier.height(36.dp)) {
-                    DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = 2, lineHeight = 17.sp)
+                DText(d.name, size = if (compact) 24.sp else 27.sp, weight = FontWeight.SemiBold)
+                Box(Modifier.height(if (compact) 20.dp else 36.dp)) {
+                    DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
                 }
             }
         }
