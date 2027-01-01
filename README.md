@@ -69,3 +69,11 @@ Debug 版使用 debug 签名。构建需要 Android SDK Platform 37 与 Build-To
 但项目包含并链接了 GPL-2.0 的 proot（`third_party/proot` 源码及 `jniLibs` 下的 `libproot*.so`）。因此，任何包含 proot 的完整分发物（如 APK）须整体遵循 GPL-2.0：可以修改，但再分发时必须提供对应源码并保持 GPL-2.0，不得闭源。
 
 `third_party/talloc` 为 LGPL-3.0-or-later。
+
+### License
+
+The main codebase of this project is licensed under the Apache License 2.0, which allows others to modify and redistribute it, including for closed-source use.
+
+However, the project includes and links proot, which is licensed under GPL-2.0 (the source in `third_party/proot` and the `libproot*.so` binaries under `jniLibs`). Therefore, any complete distribution that contains proot (such as the APK) must be licensed as a whole under GPL-2.0: modification is allowed, but redistribution must provide the corresponding source code and remain under GPL-2.0 — it may not be closed source.
+
+`third_party/talloc` is LGPL-3.0-or-later.
