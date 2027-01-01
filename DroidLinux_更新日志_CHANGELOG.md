@@ -10,177 +10,95 @@
 
 ## 简体中文
 
-### DroidLinux 0.0.5 更新内容（11 条）
+### DroidLinux 0.0.9 更新内容（11 条）
 
-前置准备：搭建无窗口 Android 模拟器 + 自动截图流程，编译后实际启动软件并截图检查界面和运行问题。
+#### 第 1 条 · 动画修复（全局统一为莫奈配色动画）
 
-#### 第 1 条 · 容器启动问题
+- 当前大部分场景缺少过渡动画，包括打开容器过渡到终端、设置界面各子选项的切换、打开终端设置颜色选项抽屉等，需要系统修复。
+- 莫奈取色已有动画，终端取色没有，补齐与莫奈取色一致的动画。
+- 「更多系统」展开、下载系统旁的版本展开、终端取色展开都缺少统一动画，补齐并与莫奈配色动画统一。
+- 所有抽屉的展开、收起动画全局统一为莫奈配色那套动画。
 
-- Fedora 和 Ubuntu 安装后都进不了终端，容器启动失败，作为首要问题处理。
+#### 第 2 条 · 抽屉样式与交互统一修复
 
-#### 第 2 条 · 暂时移除软件页
+- 终端取色抽屉、选项与莫奈取色抽屉外观样式不一致，统一为同一套样式。
+- 「更多系统」展开、下载系统旁的版本展开、终端取色展开，三者当前的布局与交互不同，统一为同一套展开、弹出抽屉交互与布局。
+- 隔离抽屉内滚动容器的嵌套滚动：内部列表滑到底后不能再带动外层页面滚动。
 
-- 暂时禁用并移除「软件」页面内容，但保留底部 Dock 的「软件」标签栏，方便以后更新功能。
+#### 第 3 条 · 悬浮窗修复
 
-#### 第 3 条 · 删除多余界面风格
+- 右上角「×」只关闭悬浮窗，不关闭正在运行的系统会话；当前它直接关闭系统，需要改掉。
+- 支持在悬浮窗四个角或边缘用手势拖动调整大小。
+- 缩到侧边的折叠条改窄，不显示文字，只用一条线表示正在运行中的状态。
+- 悬浮窗里的字号缩到几乎最小。
 
-- 删除 Miuix 和 Material 两套界面风格及相关入口，只保留自研风格。
+#### 第 4 条 · Fedora 启动修复
 
-#### 第 4 条 · 配色折叠面板
+- 解决 Fedora 45 启动失败：
+- proot error: '/bin/bash' not found (root = .../rootfs, cwd = /root, $PATH=(null))
+- fatal error: see 'libproot.so --help'
+- [会话已结束，退出码 1]
+- 同时处理 linker 警告：libproot.so has unsupported flags 0x8000081 (ignoring unsupported flags)。
 
-- 莫奈取色的配色、终端自定义配色都改成网页里常见的展开收纳菜单 / 折叠面板样式，替换现在做错的展开收起交互。
+#### 第 5 条 · 下载系统页面与镜像站改造
 
-#### 第 5 条 · 终端历史
+- 下载系统卡片按钮对调：左边「下载最新版」，右边「版本选择」并带向下展开符号。
+- 展开版本列表后，每项显示该版本大小（MB）。
+- 版本排序改为最新版在最上面、最老版在最下面，并核实实际读取到的顺序确实是从新到旧。
+- 「更多」里的系统不设置镜像站。
+- 无法读取链接或版本的系统直接不能下载并从列表删除，只保留能够读取到链接和版本的系统；其他系统可通过本地导入。
+- 下载设置取消逐个系统输入镜像站，改成一个「镜像站」总开关：开启时默认用镜像站，关闭时默认用原版；没有镜像站的系统不受影响。
+- 下方新增「编辑镜像站」按钮，打开后可编辑镜像站，主要针对下载主页推荐的几个系统；同时自行查找可用的镜像站并填入默认值。
 
-- 终端历史支持设置为无限行。
-- 支持导出历史记录。
-- 支持清除历史记录，清除前必须二次确认。
+#### 第 6 条 · ADB Shell「当前状态自动读取」改为本机实测
 
-#### 第 6 条 · 卡片外观与设置
+- 不再使用现有读取方式，也不能用 ADB 检测，因为未连接 ADB 时检测不出来。
+- 改为本机新建几十个子进程，等待一段时间后观察是否被系统杀掉，以实际结果判断子进程限制状态。
+- 如系统有对应的系统调用接口或 API，也查看并采用可行方案。
 
-- 保持现在的独立圆角卡片设计，不做整体相连、白线分隔。
-- 卡片圆角改成更好看的连续曲率圆角矩形。
-- 卡片（深色黑 / 浅色白）提高透明度、增加磨砂感。
-- 外观设置中新增卡片设置：透明度、磨砂度、是否跟随主题色、自定义颜色。
+#### 第 7 条 · 终端改造
 
-#### 第 7 条 · 键盘系统大改
+- 底部状态栏只保留：是否正在运行、容器名字、内存；不写帧率，原帧率位置改为内存。
+- 右侧删除「悬浮」、设置、日志开关，改为向上的三角形展开符号。
+- 点击展开时，下方功能栏或屏幕键盘自动隐藏；若键盘处于悬浮状态，可以与展开面板共存。
+- 隐藏后，底部状态栏向上扩大至原工具栏顶部附近位置，面板内显示内存、CPU 占用率等详细运行信息和可滚动的小型实时日志框。
+- 横屏固定分为左右两半：信息栏直接放在左半边上半部分，不占左半边下部工具栏；若打开屏幕键盘或工具栏、键盘处于悬浮，则自动收成左侧一长条，显示当前运行系统与简要信息，下方同样保留展开入口；终端内容布局自动让出空间，不与信息栏重叠。
+- 信息栏实时显示终端大小，即行列数或尺寸；展开和收纳时都显示；收纳状态不显示内存和 FPS，只保留运行系统、简要状态和终端大小等信息。
+- 终端双指缩小可缩得更小，放大上限保持当前大小；每次缩放实时同步终端设置里的字号。
+- 每次缩放后重新计算当前半边区域能容纳多少列 × 多少行，并实时显示该行列尺寸。
+- 横屏下工具栏和键盘再缩小一点，并且两者的长宽或占用范围保持一致。
+- 工具栏也支持悬浮，悬浮时以独立悬浮窗口呈现，窗口内可实时在「工具栏」和「电脑键盘」之间切换。
+- 双指手势：必须有明显张开或捏合动作才触发缩放；双指上滑用于查看之前的内容；双指左滑、右滑切换终端，没有其他终端时不触发切换。
+- 左右滑动切换需在屏幕左右边缘各划定一个触发区，距离按像素设置，且只在屏幕上半部分或上 1/3 区域触发，避免误触。
 
-- 电脑虚拟键盘方向键留在主键区内部，只在原区域内微调位置、保持倒梯子关系，不拆到外面、不额外增加独立行。
-- 竖屏和横屏统一按键比例与间距规则，只按屏幕整体缩放；修正竖屏按键过长/过扁、横向间距过大、纵向间距过小的问题。
-- 电脑虚拟键盘和底部工具栏的按键文字都不能超出键帽边界；以最长文字按键为基准统一计算字号，并应用到全部按键（包括符号键、功能键、字母键）。
-- 第 4 行功能栏增加强调色开关：启用后按键背景变为半透明、更淡、降低饱和度的强调色，文字颜色保持不变。
-- 第 4 行可自定义，默认 7 键： 输入法 / 复制 / 粘贴 / 设置 / 隐藏 / 悬浮 / 键盘 。
-- 第 3 行最右边原来的「粘贴」换成「回车」。
-- 第 1 行： ESC / — HOME ↑ END PGUP
-- 第 2 行： ⇤(TAB) CTRL ALT ← ↓ → PGDN
-- 第 3 行： ^C ^D | ~ \ - 回车
-- 不再区分横竖屏，任何方向都可以使用悬浮键盘。
-- 移除终端设置里的「横屏/平板悬浮键盘」开关。
-- 悬浮模式默认关闭，点第 4 行「悬浮」键开启，再点一下关闭。
-- 「隐藏」键用于隐藏按键栏；「回车」发送 Enter。
+#### 第 8 条 · 底部导航栏扩展为 5 个页面
 
-#### 第 8 条 · 官方系统图标
+- 在「容器」和「下载」之间新增「桌面」页面，顺序为：容器 → 桌面 → 下载 → …（共 5 项）。
+- 打开「桌面」页面直接显示占位符，提示计划支持 Wayland 图形界面功能，暂时无法使用。
 
-- 下载系统页和主页面容器列表里，每个系统左上角换成对应的官方图标 / Logo，不再用首字母方块代替。
+#### 第 9 条 · 包安装与 coreutils 安全校验修复
 
-#### 第 9 条 · UI 层级大改版
+- 解决 Ubuntu 26.1 安装 fastfetch 时的错误：Security violation: Requested utility 'rm' does not match executable name: /usr/bin/coreutils、rm command for cleanup subprocess failed with exit status 1，导致 dpkg 解包失败和 fastfetch: command not found。
+- 同时解决启动 shell 时的同类错误：Security violation: Requested utility 'dircolors' does not match executable name: /usr/bin/coreutils。
+- 排查 debconf 无法初始化 Dialog、Readline 前端（缺少 Term/ReadLine.pm）并回退到 Teletype 的警告。
+- 处理启动时的 linker 警告：libproot.so has unsupported flags DT_FLAGS_1 0x8000081 (ignoring unsupported flags)。
+- 目标：让 dpkg 与 apt 在调用 rm 等 coreutils 工具时正常执行，不再触发 proot 安全校验错误。
 
-- 整体重新设计主次层级，不能所有元素都同样显眼，重点内容突出、次要内容退后。
-- 组件描边线不要统一用同一种亮主题色，至少降一档，用更暗淡的同色系描边，重点组件才用更强强调色。
+#### 第 10 条 · 界面布局调整
 
-#### 第 10 条 · 下载系统本地自定义导入
+- 标题下方的描述区域只预留两行描述小字的空间，高度按同字号两行计算。
+- 所有界面的标题与描述整体向下沉，顶部多留空白，下沉幅度约等于 3 行描述小字的高度，包括终端与键盘、下载系统、容器、设置等每一个界面。
+- 页面大标题（如「下载系统」这类大字）不要加得太粗，但字号必须再大一点点。
+- 左右边距稍微加大，距离屏幕左右边缘更远一些，哪怕多 10 像素也可以。
 
-- 下载系统页支持从本地选择 rootfs 压缩包（ .tar / .tar.xz / .tar.gz ）导入并安装为容器；链接和发行版配置方式已存在，不重复做。
+#### 第 11 条 · 「关于」页面大改版 + 自动更新与 GitHub 仓库链接
 
-#### 第 11 条 · 底部 Dock 栏补齐官方滑块交互
-
-- 我已对照 AndroidLiquidGlass 官方示例的 LiquidBottomTabs 源码，你说的滑块，就是选中块可以按住左右拖动、松手回弹吸附到对应标签的那套效果；当前实现只有点击缩放，确实没有把这套交互用上。
-- 0.0.5 要按官方原版参数实现，不自行改数值：
-- Dock 高度 64dp 、内边距 4dp ，滑块尺寸 56dp 、宽度为 1 / 标签数 ；
-- pressedScale = 78f / 56f 、 initialScale = 1f 、 visibilityThreshold = 0.001f ；
-- 拖动时，按水平位移除以单个标签宽度来换算索引，松手后四舍五入并吸附；
-- 整条 Dock 使用 blur(8dp) 、 lens(24dp, 24dp) 、 vibrancy() ；
-- 滑块使用 lens(10dp * progress, 14dp * progress, chromaticAberration = true) ，同时带高光、阴影和速度拉伸；
-- 拖动时，整条面板根据偏移量做 4dp 的 EaseOut 位移，松手后用 spring(1f, 300f, 0.5f) 回弹；
-- 选中图标按进度从 1f 放大到 1.2f 。
-- 横屏或平板时，左侧竖排 Dock 也使用同一套交互，拖动方向改为纵向。
-
-### DroidLinux 0.0.6 更新内容（11 条）
-
-#### 第 1 条 · 玻璃导航栏（Dock）适配与布局
-
-- 修复横屏比例观感正常但点击、拖动无响应的 bug。
-- 导航栏整体缩短，不拉那么长。
-- 竖屏：底部横排并水平居中。
-- 小屏横屏：仍在左侧，缩短并垂直居中。
-- 大屏横屏：导航栏放到左下角。
-- 保持现有比例观感。
-
-#### 第 2 条 · 下载系统版本菜单与最新版同步
-
-- 排查并修正 Ubuntu「最新版」异常，例如官方不存在的 27.04。
-- 版本菜单不写死，改为实时读取官方版本信息。
-- 「更多」弹窗底部新增下载按钮。
-- 主卡片按钮跟随所选版本：最新版显示「下载最新版」，非最新版显示「下载 XX 版本」。
-- 「最新版本」标识实时跟官方同步。
-
-#### 第 3 条 · 莫奈取色与终端配色
-
-- 莫奈取色继续扩充预设，越多越好。
-- 终端设置里的终端配色不铺大网格、不做横向滑动；改为点开后弹出纵向滚动的列表供选择。
-
-#### 第 4 条 · 电脑虚拟键盘重做
-
-- 小屏幕回归原本的键盘样子；大屏或横屏时再使用现在的方形键帽。
-- 修正键盘整体位置与真实电脑键盘的差异。
-- 重做特殊键的调出方式。
-- QWER 字母三排做出真实键盘的错位排列。
-- 保留并微调现有方向键布局。
-
-#### 第 5 条 · 主界面「新建」按钮位置
-
-- 移到屏幕居中偏下的位置；若观感不好则保持现状。
-
-#### 第 6 条 · 各页面顶部标题栏与 FPS
-
-- 容器、下载、设置等每个页面都要有顶部标题栏和副标题。
-- 统一标题栏与副标题的间距。
-- 整理主界面 FPS 显示位置，避免与标题或其他元素冲突。
-
-#### 第 7 条 · 底部边界与遮挡修复
-
-- 底部栏位置画一条明确边界线，任何页面 UI 都不能越过或被底部栏遮挡。
-- 覆盖关于页开源信息、诊断日志页日志面板以及所有页面。
-- 所有可滚动内容都在边界线上方滚动，并留出底部余量。
-
-#### 第 8 条 · 外观页控件重做
-
-- 「跟随系统 / 浅色 / 深色」改为同一圆角矩形内的三段式控件，点哪段哪段高亮。
-- 「主题一 / 主题二 / 自定义」同样改为分段控件。
-- 自定义深色主题色、浅色主题色移到下方单独一个框。
-- 「导出主题 / 导入主题」做成同款分段式按钮设计。
-- 背景模式「纯色 / 主题渐变 / 自定义渐变 / 壁纸」同样改成分段样式。
-- 自定义渐变支持设置方向，颜色支持从少到多多色标。
-
-#### 第 9 条 · 卡片透明/磨砂默认与性能优化
-
-- 卡片透明和磨砂默认关闭：默认不透明、无磨砂。
-- 开启后的磨砂按优化方案实现：拖动滑块时轻量预览、松手后提交完整值；用半透明染色 + 顶部反光 + 细微纹理模拟磨砂，壁纸背景可预模糊；减少重组并避免屏幕外卡片渲染。
-
-#### 第 10 条 · 设置控件改用液态玻璃库官方组件
-
-- 卡片透明度滑块、磨砂度滑块、跟随主题色开关、主题色描边开关、显示帧率开关，改用 AndroidLiquidGlass 液态玻璃资源库里的官方滑块与开关实现。
-
-#### 第 11 条 · 所有自定义颜色处改为真正的无级调色
-
-- 每个可自定义颜色的地方都支持连续无级调节。
-- 包括但不限于：
-- 直接输入颜色代码（HEX）。
-- 大块颜色区域拖动取色（类似 HSV 色板）。
-- 带两个色块渐变条的滑块无级调亮度/饱和度/色相。
-- 覆盖主题色、背景渐变颜色、卡片颜色、终端配色等所有自定义颜色入口，提高自定义程度。
-
-### DroidLinux 0.0.7 更新内容（小更新，5 条）
-
-#### 第 1 条 · 导航栏
-
-- 竖屏恢复原来的底部通栏横排；横屏时导航栏仍保持横排，并固定为 232dp 宽放在左下角，不再变成侧边竖排。
-
-#### 第 2 条 · 隐形边界
-
-- 底部只保留不可见的裁切边界，不再画出那条线，页面内容仍不会越过 Dock。
-
-#### 第 3 条 · 磨砂回退
-
-- 撤销 0.0.6 的噪点模拟磨砂和默认关闭，恢复真实的 Backdrop 磨砂，默认回到透明度 68%、磨砂度 18dp；0.0.6 留下的 1/0 默认值会自动迁移回来。
-
-#### 第 4 条 · 液态玻璃按钮
-
-- DButton 按官方 LiquidButton 移植，加入 vibrancy、blur(2dp)、lens(12/24dp)、跟随手指的交互高光和按压缩放位移；无 Backdrop 的弹窗内自动回退为纯色按钮。
-
-#### 第 5 条 · 滑块与开关
-
-- 修复了横竖屏切换后滑块仍按旧轨道宽度计算的问题；滑块现在严格贴齐轨道两端（0 贴左、1 贴右），点击位置与滑块中心对应；开关同样采用固定 64×28 轨道与 40×24 滑块，横屏竖屏位置一致。
+- 左上块展示：应用图标、应用名字、版本号、编译日期与大致时间、作者名字。
+- 右半部分单独开一个圆角矩形区域，一分为二，中间留一点间隔，分成左右两块带间距的子卡片。
+- 下方介绍开源信息；实际用到的其他开源项目或组件也要加入，例如 aShellYou（Ashallu）等。
+- 附上 GitHub 仓库链接  https://github.com/75164281/droidlinux/releases ，加一句提示：如果觉得好用，欢迎点一个 Star。
+- 自动更新功能：检测 GitHub Releases 仓库，只要检测到比当前版本更新的版本，就能自动更新。
+- 本项同时作为 0.0.9 版本的更新收尾；完成后整份规划改称更新日志。
 
 ### DroidLinux 0.0.8 完整更新内容（11 条）
 
@@ -468,181 +386,272 @@
 - 边缘描线等已经降低饱和度的部分保持不变；
 - 辅助色同样划分若干层级，避免所有位置都使用同一强度。
 
+### DroidLinux 0.0.7 更新内容（小更新，5 条）
+
+#### 第 1 条 · 导航栏
+
+- 竖屏恢复原来的底部通栏横排；横屏时导航栏仍保持横排，并固定为 232dp 宽放在左下角，不再变成侧边竖排。
+
+#### 第 2 条 · 隐形边界
+
+- 底部只保留不可见的裁切边界，不再画出那条线，页面内容仍不会越过 Dock。
+
+#### 第 3 条 · 磨砂回退
+
+- 撤销 0.0.6 的噪点模拟磨砂和默认关闭，恢复真实的 Backdrop 磨砂，默认回到透明度 68%、磨砂度 18dp；0.0.6 留下的 1/0 默认值会自动迁移回来。
+
+#### 第 4 条 · 液态玻璃按钮
+
+- DButton 按官方 LiquidButton 移植，加入 vibrancy、blur(2dp)、lens(12/24dp)、跟随手指的交互高光和按压缩放位移；无 Backdrop 的弹窗内自动回退为纯色按钮。
+
+#### 第 5 条 · 滑块与开关
+
+- 修复了横竖屏切换后滑块仍按旧轨道宽度计算的问题；滑块现在严格贴齐轨道两端（0 贴左、1 贴右），点击位置与滑块中心对应；开关同样采用固定 64×28 轨道与 40×24 滑块，横屏竖屏位置一致。
+
+### DroidLinux 0.0.6 更新内容（11 条）
+
+#### 第 1 条 · 玻璃导航栏（Dock）适配与布局
+
+- 修复横屏比例观感正常但点击、拖动无响应的 bug。
+- 导航栏整体缩短，不拉那么长。
+- 竖屏：底部横排并水平居中。
+- 小屏横屏：仍在左侧，缩短并垂直居中。
+- 大屏横屏：导航栏放到左下角。
+- 保持现有比例观感。
+
+#### 第 2 条 · 下载系统版本菜单与最新版同步
+
+- 排查并修正 Ubuntu「最新版」异常，例如官方不存在的 27.04。
+- 版本菜单不写死，改为实时读取官方版本信息。
+- 「更多」弹窗底部新增下载按钮。
+- 主卡片按钮跟随所选版本：最新版显示「下载最新版」，非最新版显示「下载 XX 版本」。
+- 「最新版本」标识实时跟官方同步。
+
+#### 第 3 条 · 莫奈取色与终端配色
+
+- 莫奈取色继续扩充预设，越多越好。
+- 终端设置里的终端配色不铺大网格、不做横向滑动；改为点开后弹出纵向滚动的列表供选择。
+
+#### 第 4 条 · 电脑虚拟键盘重做
+
+- 小屏幕回归原本的键盘样子；大屏或横屏时再使用现在的方形键帽。
+- 修正键盘整体位置与真实电脑键盘的差异。
+- 重做特殊键的调出方式。
+- QWER 字母三排做出真实键盘的错位排列。
+- 保留并微调现有方向键布局。
+
+#### 第 5 条 · 主界面「新建」按钮位置
+
+- 移到屏幕居中偏下的位置；若观感不好则保持现状。
+
+#### 第 6 条 · 各页面顶部标题栏与 FPS
+
+- 容器、下载、设置等每个页面都要有顶部标题栏和副标题。
+- 统一标题栏与副标题的间距。
+- 整理主界面 FPS 显示位置，避免与标题或其他元素冲突。
+
+#### 第 7 条 · 底部边界与遮挡修复
+
+- 底部栏位置画一条明确边界线，任何页面 UI 都不能越过或被底部栏遮挡。
+- 覆盖关于页开源信息、诊断日志页日志面板以及所有页面。
+- 所有可滚动内容都在边界线上方滚动，并留出底部余量。
+
+#### 第 8 条 · 外观页控件重做
+
+- 「跟随系统 / 浅色 / 深色」改为同一圆角矩形内的三段式控件，点哪段哪段高亮。
+- 「主题一 / 主题二 / 自定义」同样改为分段控件。
+- 自定义深色主题色、浅色主题色移到下方单独一个框。
+- 「导出主题 / 导入主题」做成同款分段式按钮设计。
+- 背景模式「纯色 / 主题渐变 / 自定义渐变 / 壁纸」同样改成分段样式。
+- 自定义渐变支持设置方向，颜色支持从少到多多色标。
+
+#### 第 9 条 · 卡片透明/磨砂默认与性能优化
+
+- 卡片透明和磨砂默认关闭：默认不透明、无磨砂。
+- 开启后的磨砂按优化方案实现：拖动滑块时轻量预览、松手后提交完整值；用半透明染色 + 顶部反光 + 细微纹理模拟磨砂，壁纸背景可预模糊；减少重组并避免屏幕外卡片渲染。
+
+#### 第 10 条 · 设置控件改用液态玻璃库官方组件
+
+- 卡片透明度滑块、磨砂度滑块、跟随主题色开关、主题色描边开关、显示帧率开关，改用 AndroidLiquidGlass 液态玻璃资源库里的官方滑块与开关实现。
+
+#### 第 11 条 · 所有自定义颜色处改为真正的无级调色
+
+- 每个可自定义颜色的地方都支持连续无级调节。
+- 包括但不限于：
+- 直接输入颜色代码（HEX）。
+- 大块颜色区域拖动取色（类似 HSV 色板）。
+- 带两个色块渐变条的滑块无级调亮度/饱和度/色相。
+- 覆盖主题色、背景渐变颜色、卡片颜色、终端配色等所有自定义颜色入口，提高自定义程度。
+
+### DroidLinux 0.0.5 更新内容（11 条）
+
+前置准备：搭建无窗口 Android 模拟器 + 自动截图流程，编译后实际启动软件并截图检查界面和运行问题。
+
+#### 第 1 条 · 容器启动问题
+
+- Fedora 和 Ubuntu 安装后都进不了终端，容器启动失败，作为首要问题处理。
+
+#### 第 2 条 · 暂时移除软件页
+
+- 暂时禁用并移除「软件」页面内容，但保留底部 Dock 的「软件」标签栏，方便以后更新功能。
+
+#### 第 3 条 · 删除多余界面风格
+
+- 删除 Miuix 和 Material 两套界面风格及相关入口，只保留自研风格。
+
+#### 第 4 条 · 配色折叠面板
+
+- 莫奈取色的配色、终端自定义配色都改成网页里常见的展开收纳菜单 / 折叠面板样式，替换现在做错的展开收起交互。
+
+#### 第 5 条 · 终端历史
+
+- 终端历史支持设置为无限行。
+- 支持导出历史记录。
+- 支持清除历史记录，清除前必须二次确认。
+
+#### 第 6 条 · 卡片外观与设置
+
+- 保持现在的独立圆角卡片设计，不做整体相连、白线分隔。
+- 卡片圆角改成更好看的连续曲率圆角矩形。
+- 卡片（深色黑 / 浅色白）提高透明度、增加磨砂感。
+- 外观设置中新增卡片设置：透明度、磨砂度、是否跟随主题色、自定义颜色。
+
+#### 第 7 条 · 键盘系统大改
+
+- 电脑虚拟键盘方向键留在主键区内部，只在原区域内微调位置、保持倒梯子关系，不拆到外面、不额外增加独立行。
+- 竖屏和横屏统一按键比例与间距规则，只按屏幕整体缩放；修正竖屏按键过长/过扁、横向间距过大、纵向间距过小的问题。
+- 电脑虚拟键盘和底部工具栏的按键文字都不能超出键帽边界；以最长文字按键为基准统一计算字号，并应用到全部按键（包括符号键、功能键、字母键）。
+- 第 4 行功能栏增加强调色开关：启用后按键背景变为半透明、更淡、降低饱和度的强调色，文字颜色保持不变。
+- 第 4 行可自定义，默认 7 键： 输入法 / 复制 / 粘贴 / 设置 / 隐藏 / 悬浮 / 键盘 。
+- 第 3 行最右边原来的「粘贴」换成「回车」。
+- 第 1 行： ESC / — HOME ↑ END PGUP
+- 第 2 行： ⇤(TAB) CTRL ALT ← ↓ → PGDN
+- 第 3 行： ^C ^D | ~ \ - 回车
+- 不再区分横竖屏，任何方向都可以使用悬浮键盘。
+- 移除终端设置里的「横屏/平板悬浮键盘」开关。
+- 悬浮模式默认关闭，点第 4 行「悬浮」键开启，再点一下关闭。
+- 「隐藏」键用于隐藏按键栏；「回车」发送 Enter。
+
+#### 第 8 条 · 官方系统图标
+
+- 下载系统页和主页面容器列表里，每个系统左上角换成对应的官方图标 / Logo，不再用首字母方块代替。
+
+#### 第 9 条 · UI 层级大改版
+
+- 整体重新设计主次层级，不能所有元素都同样显眼，重点内容突出、次要内容退后。
+- 组件描边线不要统一用同一种亮主题色，至少降一档，用更暗淡的同色系描边，重点组件才用更强强调色。
+
+#### 第 10 条 · 下载系统本地自定义导入
+
+- 下载系统页支持从本地选择 rootfs 压缩包（ .tar / .tar.xz / .tar.gz ）导入并安装为容器；链接和发行版配置方式已存在，不重复做。
+
+#### 第 11 条 · 底部 Dock 栏补齐官方滑块交互
+
+- 我已对照 AndroidLiquidGlass 官方示例的 LiquidBottomTabs 源码，你说的滑块，就是选中块可以按住左右拖动、松手回弹吸附到对应标签的那套效果；当前实现只有点击缩放，确实没有把这套交互用上。
+- 0.0.5 要按官方原版参数实现，不自行改数值：
+- Dock 高度 64dp 、内边距 4dp ，滑块尺寸 56dp 、宽度为 1 / 标签数 ；
+- pressedScale = 78f / 56f 、 initialScale = 1f 、 visibilityThreshold = 0.001f ；
+- 拖动时，按水平位移除以单个标签宽度来换算索引，松手后四舍五入并吸附；
+- 整条 Dock 使用 blur(8dp) 、 lens(24dp, 24dp) 、 vibrancy() ；
+- 滑块使用 lens(10dp * progress, 14dp * progress, chromaticAberration = true) ，同时带高光、阴影和速度拉伸；
+- 拖动时，整条面板根据偏移量做 4dp 的 EaseOut 位移，松手后用 spring(1f, 300f, 0.5f) 回弹；
+- 选中图标按进度从 1f 放大到 1.2f 。
+- 横屏或平板时，左侧竖排 Dock 也使用同一套交互，拖动方向改为纵向。
+
+
 ---
 
 ## English
 
-### DroidLinux 0.0.5 Update Notes (11 items)
+### DroidLinux 0.0.9 Update Notes (11 items)
 
-Prerequisites: Set up a headless Android emulator + an automated screenshot pipeline; after each build, actually launch the app and inspect the screenshots for UI and runtime issues.
+#### Item 1 · Animation fixes (globally unified to the Monet color-picker animation)
 
-#### Item 1 · Container startup failure
+- Most scenarios currently lack transition animations, including opening a container and transitioning to the terminal, switching between sub-options in Settings, and opening the terminal color options drawer; these need a systematic fix.
+- The Monet color picker already has an animation but the terminal color picker does not; add the same animation to match Monet.
+- Expanding "More systems", the version list next to download systems, and the terminal color picker all lack a unified animation; add and unify them with the Monet color animation.
+- All drawers' expand/collapse animations are globally unified to the Monet color picker's animation.
 
-- Fedora and Ubuntu both fail to enter the terminal after installation; the container fails to start. Handled as the top-priority issue.
+#### Item 2 · Unified drawer style and interaction fixes
 
-#### Item 2 · Temporarily remove the Software page
+- The terminal color drawer and its options do not match the Monet color drawer's appearance; unify them to one style.
+- The three expansions — "More systems", the version list next to download systems, and the terminal color picker — currently have different layouts and interactions; unify them into one expandable pop-up drawer interaction and layout.
+- Isolate nested scrolling inside drawers: once the inner list reaches its end, it must not drag the outer page to scroll.
 
-- Temporarily disable and remove the content of the "Software" page, while keeping the "Software" tab in the bottom Dock for future features.
+#### Item 3 · Floating window fixes
 
-#### Item 3 · Remove redundant UI styles
+- The "×" in the top-right corner should only close the floating window, not the running system session; currently it shuts the system down directly and must be changed.
+- Support resizing the floating window by dragging its four corners or edges.
+- Make the docked side strip narrower, with no text — just a line indicating a running state.
+- Shrink the font size inside the floating window to almost the minimum.
 
-- Remove both the Miuix and Material UI styles and their entries; keep only the in-house style.
+#### Item 4 · Fedora startup fix
 
-#### Item 4 · Collapsible color panels
+- Fix Fedora 45 failing to start:
+- proot error: '/bin/bash' not found (root = .../rootfs, cwd = /root, $PATH=(null))
+- fatal error: see 'libproot.so --help'
+- [session ended, exit code 1]
+- Also handle the linker warning: libproot.so has unsupported flags 0x8000081 (ignoring unsupported flags).
 
-- Change the Monet color schemes and terminal custom colors to the common web-style expandable/collapsible accordion pattern, replacing the current broken expand/collapse interaction.
+#### Item 5 · Download page and mirror site overhaul
 
-#### Item 5 · Terminal history
+- Swap the buttons on download cards: "Download latest" on the left, "Version select" on the right with a downward chevron.
+- After expanding the version list, each entry shows that version's size (MB).
+- Change version ordering so the newest is at the top and the oldest at the bottom, and verify the actually fetched order is indeed newest to oldest.
+- Systems under "More" do not get mirror sites.
+- Systems whose links or versions cannot be fetched become undownloadable and are removed from the list — keep only those whose links and versions can be read; others can be added via local import.
+- Replace per-system mirror input in Download settings with one master "Mirror" switch: on = use mirrors by default, off = use official sources by default; systems without a mirror are unaffected.
+- Add an "Edit mirrors" button below; opening it lets you edit mirror sites, mainly for the few systems recommended on the download home page; also find available mirrors and fill them in as defaults.
 
-- Terminal history can be set to unlimited lines.
-- Support exporting history records.
-- Support clearing history; a second confirmation is required before clearing.
+#### Item 6 · ADB Shell "auto-read current status" changed to on-device testing
 
-#### Item 6 · Card appearance and settings
+- Drop the existing reading method; ADB detection cannot be used either, because it cannot detect without an ADB connection.
+- Instead, spawn a few dozen child processes locally, wait a while and see whether the system kills them, judging the child-process limit state from the actual result.
+- If the system offers a corresponding syscall interface or API, check it and adopt it where feasible.
 
-- Keep the current independent rounded-card design; do not merge cards together or separate them with white lines.
-- Change card corners to a better-looking continuous-curvature rounded rectangle.
-- Increase transparency and add a frosted feel to cards (dark black / light white).
-- Add card settings in Appearance: transparency, frost level, whether to follow the theme color, custom color.
+#### Item 7 · Terminal overhaul
 
-#### Item 7 · Major keyboard overhaul
+- The bottom status bar keeps only: running or not, container name, memory; drop FPS — the former FPS slot now shows memory.
+- Remove the "Float", settings and log toggles on the right; replace them with an upward-pointing triangle expand icon.
+- On expanding, the bottom function bar or on-screen keyboard hides automatically; if the keyboard is floating, it can coexist with the expanded panel.
+- After hiding, the bottom status bar expands upward to about where the toolbar top used to be, showing detailed runtime info such as memory and CPU usage, plus a scrollable compact live log box.
+- In landscape the screen is split into left and right halves: the info bar sits in the upper part of the left half without taking the lower-left toolbar area; if the on-screen keyboard or toolbar is opened, or the keyboard is floating, it collapses into a narrow strip on the left showing the currently running system and brief info, keeping the expand entry below; the terminal content area makes room automatically and does not overlap the info bar.
+- The info bar shows the real-time terminal size — columns × rows or dimensions — both expanded and collapsed; in the collapsed state it shows no memory or FPS, keeping only the running system, brief status and terminal size.
+- Two-finger pinch-in can shrink the terminal further; the maximum zoom stays at the current size; each zoom syncs the font size in terminal settings in real time.
+- After each zoom, recompute how many columns × rows fit in the current half-screen area and show that size in real time.
+- In landscape, make the toolbar and keyboard a little smaller, and keep their dimensions / footprint consistent.
+- The toolbar also supports floating: when floating it appears as a standalone floating window that can switch in real time between "toolbar" and "PC keyboard".
+- Two-finger gestures: zoom is only triggered by a clear spread or pinch; two-finger swipe up scrolls back to earlier content; two-finger swipe left/right switches terminals, and does nothing when there is no other terminal.
+- Left/right swipe switching requires a trigger zone at each screen edge, defined in pixels, active only on the upper half or top 1/3 of the screen to avoid accidental triggers.
 
-- Arrow keys of the PC virtual keyboard stay inside the main key area; only fine-tune their position within the original area while keeping the inverted-trapezoid arrangement — do not move them out or add an extra standalone row.
-- Unify key proportions and spacing rules for portrait and landscape, scaling only with the overall screen; fix the portrait issues of keys being too long/flat, horizontal spacing too large and vertical spacing too small.
-- Key labels on both the PC virtual keyboard and the bottom toolbar must not overflow the keycap bounds; compute one font size based on the longest label and apply it to all keys (symbol, function and letter keys).
-- Add an accent-color switch to the 4th function row: when enabled, key backgrounds become a translucent, lighter, less saturated accent color while text color stays unchanged.
-- The 4th row is customizable; default 7 keys: Input method / Copy / Paste / Settings / Hide / Float / Keyboard.
-- Replace the rightmost "Paste" on the 3rd row with "Enter".
-- Row 1: ESC / — HOME ↑ END PGUP
-- Row 2: ⇤(TAB) CTRL ALT ← ↓ → PGDN
-- Row 3: ^C ^D | ~ \ - Enter
-- No longer distinguish portrait and landscape; the floating keyboard works in any orientation.
-- Remove the "Landscape/tablet floating keyboard" switch in terminal settings.
-- Floating mode is off by default; tap "Float" on the 4th row to enable, tap again to disable.
-- The "Hide" key hides the key bar; "Enter" sends Enter.
+#### Item 8 · Bottom navigation expanded to 5 pages
 
-#### Item 8 · Official distro icons
+- Add a "Desktop" page between "Containers" and "Downloads": Containers → Desktop → Downloads → … (5 items in total).
+- Opening "Desktop" shows a placeholder noting that Wayland graphical interface support is planned and not yet available.
 
-- On the download page and the container list on the home page, replace the first-letter square with each distro's official icon / logo in the top-left corner.
+#### Item 9 · Package installation and coreutils security check fixes
 
-#### Item 9 · Major UI hierarchy overhaul
+- Fix the error when installing fastfetch on Ubuntu 26.1: Security violation: Requested utility 'rm' does not match executable name: /usr/bin/coreutils, and rm command for cleanup subprocess failed with exit status 1, which causes dpkg unpacking to fail and fastfetch: command not found.
+- Also fix the same kind of error when starting the shell: Security violation: Requested utility 'dircolors' does not match executable name: /usr/bin/coreutils.
+- Investigate the debconf warning that the Dialog and Readline frontends cannot be initialized (missing Term/ReadLine.pm) and it falls back to Teletype.
+- Handle the startup linker warning: libproot.so has unsupported flags DT_FLAGS_1 0x8000081 (ignoring unsupported flags).
+- Goal: let dpkg and apt run coreutils tools such as rm normally without triggering proot security-check errors.
 
-- Redesign the overall primary/secondary hierarchy: elements must not all be equally prominent; highlight key content and push secondary content back.
-- Do not use the same bright theme color for all component outlines; lower them by at least one level to a dimmer shade of the same hue, using a stronger accent only for key components.
+#### Item 10 · UI layout adjustments
 
-#### Item 10 · Local custom rootfs import
+- Reserve only two lines of description text under the title, with the height computed for two lines at the same font size.
+- Shift the title and description down on every page, leaving more top blank space — by about the height of 3 lines of description text — including Terminal & keyboard, Downloads, Containers, Settings and every other page.
+- Do not make page titles (such as "Downloads") too bold, but increase the font size a little.
+- Slightly increase the left/right margins, moving content farther from the screen edges — even 10 px more is fine.
 
-- The download page supports picking a rootfs archive ( .tar / .tar.xz / .tar.gz ) locally to import and install as a container; the link and distro configuration methods already exist and are not duplicated.
+#### Item 11 · "About" page redesign + auto update and GitHub repo link
 
-#### Item 11 · Complete the official slider interaction for the bottom Dock
-
-- I checked the LiquidBottomTabs source of the official AndroidLiquidGlass sample: the slider you mean is the selected block that can be pressed and dragged left/right, snapping back to the matching tab on release; the current implementation only has tap-scale and indeed does not use this interaction.
-- 0.0.5 must implement it with the official original parameters, without changing values on our own:
-- Dock height 64dp, padding 4dp; slider size 56dp, width 1 / number of tabs;
-- pressedScale = 78f / 56f, initialScale = 1f, visibilityThreshold = 0.001f;
-- During drag, convert the index by horizontal displacement divided by one tab's width; round and snap on release;
-- The whole Dock uses blur(8dp), lens(24dp, 24dp), vibrancy();
-- The slider uses lens(10dp * progress, 14dp * progress, chromaticAberration = true), with highlight, shadow and velocity stretch;
-- While dragging, the whole panel shifts 4dp with EaseOut based on the offset; after release it springs back with spring(1f, 300f, 0.5f);
-- The selected icon scales from 1f to 1.2f by progress.
-- In landscape or on tablets, the left vertical Dock uses the same interaction with vertical dragging.
-
-### DroidLinux 0.0.6 Update Notes (11 items)
-
-#### Item 1 · Glass navigation bar (Dock) adaptation and layout
-
-- Fix the bug where clicks and drags do not respond in landscape even though the proportions look normal.
-- Shorten the navigation bar overall; don't stretch it so long.
-- Portrait: horizontal at the bottom, horizontally centered.
-- Small-screen landscape: still on the left, shortened and vertically centered.
-- Large-screen landscape: put the navigation bar in the bottom-left corner.
-- Keep the current proportional look.
-
-#### Item 2 · Download version menu synced with the latest release
-
-- Investigate and fix the Ubuntu "latest" anomaly, e.g. 27.04 which does not exist officially.
-- Do not hard-code the version menu; read official version info in real time.
-- Add a download button at the bottom of the "More" dialog.
-- The main card button follows the selected version: "Download latest" for the latest, "Download XX version" otherwise.
-- The "Latest version" badge stays in sync with the official source in real time.
-
-#### Item 3 · Monet palette and terminal color schemes
-
-- Continue expanding Monet palette presets — as many as possible.
-- Terminal color schemes in terminal settings: no big grid, no horizontal scroll; instead open a vertically scrolling list on tap.
-
-#### Item 4 · PC virtual keyboard remake
-
-- Small screens go back to the original keyboard look; large screens or landscape use the current square keycaps.
-- Fix the difference between the keyboard's overall position and a real PC keyboard.
-- Redo the way special keys are brought up.
-- Make the three QWER letter rows staggered like a real keyboard.
-- Keep and fine-tune the current arrow key layout.
-
-#### Item 5 · "New" button position on the home screen
-
-- Move it to a position slightly below the vertical center of the screen; keep as is if it doesn't look good.
-
-#### Item 6 · Page header and FPS on every page
-
-- Every page (Containers, Downloads, Settings, etc.) needs a top title bar and subtitle.
-- Unify the spacing between title bar and subtitle.
-- Tidy the FPS display position on the home screen so it doesn't clash with the title or other elements.
-
-#### Item 7 · Bottom boundary and occlusion fix
-
-- Draw an explicit boundary line at the bottom bar; no page UI may cross it or be covered by the bottom bar.
-- Cover the About page open-source info, the diagnostic log page's log panel, and all pages.
-- All scrollable content scrolls above the boundary and leaves bottom padding.
-
-#### Item 8 · Appearance page controls remake
-
-- "Follow system / Light / Dark" becomes a three-segment control inside one rounded rectangle; tapping a segment highlights it.
-- "Theme 1 / Theme 2 / Custom" becomes a segmented control too.
-- Move custom dark theme color and light theme color to a separate box below.
-- "Export theme / Import theme" uses the same segmented button design.
-- Background mode "Solid / Theme gradient / Custom gradient / Wallpaper" also becomes segmented.
-- Custom gradient supports direction, and colors support a variable number of stops, from few to many.
-
-#### Item 9 · Card transparency/frost defaults and performance optimization
-
-- Card transparency and frost are off by default: opaque, no frost.
-- When enabled, frost follows the optimized approach: light preview while dragging the slider, commit the full value on release; simulate frost with translucent tint + top highlight + subtle texture, and pre-blur the wallpaper; reduce recomposition and avoid rendering off-screen cards.
-
-#### Item 10 · Settings controls use official liquid glass library components
-
-- Card transparency slider, frost slider, follow-theme-color switch, theme-color outline switch and show-FPS switch now use the official slider and switch from the AndroidLiquidGlass liquid glass resource library.
-
-#### Item 11 · True continuous color adjustment everywhere colors are customizable
-
-- Every customizable color supports continuous stepless adjustment.
-- Including but not limited to:
-- Direct color code input (HEX).
-- Drag-to-pick on a large color area (like an HSV palette).
-- A slider with a two-color gradient bar for stepless brightness/saturation/hue.
-- Covers all custom color entries: theme color, background gradient colors, card colors, terminal colors, etc., for more customization freedom.
-
-### DroidLinux 0.0.7 Update Notes (Minor update, 5 items)
-
-#### Item 1 · Navigation bar
-
-- Portrait restores the original full-width horizontal bottom bar; in landscape the navigation bar stays horizontal, fixed at 232dp wide in the bottom-left corner, no longer turning into a vertical side bar.
-
-#### Item 2 · Invisible boundary
-
-- At the bottom only an invisible clipping boundary remains; the line is no longer drawn, and page content still does not cross the Dock.
-
-#### Item 3 · Frost rollback
-
-- Revert 0.0.6's noise-simulated frost and default-off; restore the real Backdrop blur, with defaults back to transparency 68% and frost 18dp; the 1/0 defaults left by 0.0.6 migrate back automatically.
-
-#### Item 4 · Liquid glass button
-
-- DButton is ported from the official LiquidButton, adding vibrancy, blur(2dp), lens(12/24dp), finger-following interactive highlight, and press scale/translation; inside dialogs without Backdrop it automatically falls back to a solid button.
-
-#### Item 5 · Sliders and switches
-
-- Fix the bug where sliders still used the old track width after switching between portrait and landscape; sliders now align exactly to both track ends (0 at left, 1 at right) and the tap position maps to the slider center; switches use a fixed 64×28 track and 40×24 knob, consistent in landscape and portrait.
+- Top-left block shows: app icon, app name, version number, build date and approximate time, author name.
+- The right half gets its own rounded rectangle area, split into two side-by-side sub-cards with a small gap in between.
+- Below, describe open-source info; also include other open-source projects or components actually used, such as aShellYou (Ashallu) etc.
+- Add the GitHub repo link https://github.com/75164281/droidlinux/releases with a note: if you find it useful, a Star is welcome.
+- Auto update: check the GitHub Releases repo; whenever a version newer than the current one is detected, update automatically.
+- This item also closes the 0.0.9 update; once done the whole plan is renamed to a changelog.
 
 ### DroidLinux 0.0.8 Full Update Notes (11 items)
 
@@ -929,3 +938,175 @@ Prerequisites: Set up a headless Android emulator + an automated screenshot pipe
 - Use high saturation only at important places;
 - Parts already desaturated, such as edge outlines, stay unchanged;
 - The secondary color is also divided into tiers, avoiding the same intensity everywhere.
+
+### DroidLinux 0.0.7 Update Notes (Minor update, 5 items)
+
+#### Item 1 · Navigation bar
+
+- Portrait restores the original full-width horizontal bottom bar; in landscape the navigation bar stays horizontal, fixed at 232dp wide in the bottom-left corner, no longer turning into a vertical side bar.
+
+#### Item 2 · Invisible boundary
+
+- At the bottom only an invisible clipping boundary remains; the line is no longer drawn, and page content still does not cross the Dock.
+
+#### Item 3 · Frost rollback
+
+- Revert 0.0.6's noise-simulated frost and default-off; restore the real Backdrop blur, with defaults back to transparency 68% and frost 18dp; the 1/0 defaults left by 0.0.6 migrate back automatically.
+
+#### Item 4 · Liquid glass button
+
+- DButton is ported from the official LiquidButton, adding vibrancy, blur(2dp), lens(12/24dp), finger-following interactive highlight, and press scale/translation; inside dialogs without Backdrop it automatically falls back to a solid button.
+
+#### Item 5 · Sliders and switches
+
+- Fix the bug where sliders still used the old track width after switching between portrait and landscape; sliders now align exactly to both track ends (0 at left, 1 at right) and the tap position maps to the slider center; switches use a fixed 64×28 track and 40×24 knob, consistent in landscape and portrait.
+
+### DroidLinux 0.0.6 Update Notes (11 items)
+
+#### Item 1 · Glass navigation bar (Dock) adaptation and layout
+
+- Fix the bug where clicks and drags do not respond in landscape even though the proportions look normal.
+- Shorten the navigation bar overall; don't stretch it so long.
+- Portrait: horizontal at the bottom, horizontally centered.
+- Small-screen landscape: still on the left, shortened and vertically centered.
+- Large-screen landscape: put the navigation bar in the bottom-left corner.
+- Keep the current proportional look.
+
+#### Item 2 · Download version menu synced with the latest release
+
+- Investigate and fix the Ubuntu "latest" anomaly, e.g. 27.04 which does not exist officially.
+- Do not hard-code the version menu; read official version info in real time.
+- Add a download button at the bottom of the "More" dialog.
+- The main card button follows the selected version: "Download latest" for the latest, "Download XX version" otherwise.
+- The "Latest version" badge stays in sync with the official source in real time.
+
+#### Item 3 · Monet palette and terminal color schemes
+
+- Continue expanding Monet palette presets — as many as possible.
+- Terminal color schemes in terminal settings: no big grid, no horizontal scroll; instead open a vertically scrolling list on tap.
+
+#### Item 4 · PC virtual keyboard remake
+
+- Small screens go back to the original keyboard look; large screens or landscape use the current square keycaps.
+- Fix the difference between the keyboard's overall position and a real PC keyboard.
+- Redo the way special keys are brought up.
+- Make the three QWER letter rows staggered like a real keyboard.
+- Keep and fine-tune the current arrow key layout.
+
+#### Item 5 · "New" button position on the home screen
+
+- Move it to a position slightly below the vertical center of the screen; keep as is if it doesn't look good.
+
+#### Item 6 · Page header and FPS on every page
+
+- Every page (Containers, Downloads, Settings, etc.) needs a top title bar and subtitle.
+- Unify the spacing between title bar and subtitle.
+- Tidy the FPS display position on the home screen so it doesn't clash with the title or other elements.
+
+#### Item 7 · Bottom boundary and occlusion fix
+
+- Draw an explicit boundary line at the bottom bar; no page UI may cross it or be covered by the bottom bar.
+- Cover the About page open-source info, the diagnostic log page's log panel, and all pages.
+- All scrollable content scrolls above the boundary and leaves bottom padding.
+
+#### Item 8 · Appearance page controls remake
+
+- "Follow system / Light / Dark" becomes a three-segment control inside one rounded rectangle; tapping a segment highlights it.
+- "Theme 1 / Theme 2 / Custom" becomes a segmented control too.
+- Move custom dark theme color and light theme color to a separate box below.
+- "Export theme / Import theme" uses the same segmented button design.
+- Background mode "Solid / Theme gradient / Custom gradient / Wallpaper" also becomes segmented.
+- Custom gradient supports direction, and colors support a variable number of stops, from few to many.
+
+#### Item 9 · Card transparency/frost defaults and performance optimization
+
+- Card transparency and frost are off by default: opaque, no frost.
+- When enabled, frost follows the optimized approach: light preview while dragging the slider, commit the full value on release; simulate frost with translucent tint + top highlight + subtle texture, and pre-blur the wallpaper; reduce recomposition and avoid rendering off-screen cards.
+
+#### Item 10 · Settings controls use official liquid glass library components
+
+- Card transparency slider, frost slider, follow-theme-color switch, theme-color outline switch and show-FPS switch now use the official slider and switch from the AndroidLiquidGlass liquid glass resource library.
+
+#### Item 11 · True continuous color adjustment everywhere colors are customizable
+
+- Every customizable color supports continuous stepless adjustment.
+- Including but not limited to:
+- Direct color code input (HEX).
+- Drag-to-pick on a large color area (like an HSV palette).
+- A slider with a two-color gradient bar for stepless brightness/saturation/hue.
+- Covers all custom color entries: theme color, background gradient colors, card colors, terminal colors, etc., for more customization freedom.
+
+### DroidLinux 0.0.5 Update Notes (11 items)
+
+Prerequisites: Set up a headless Android emulator + an automated screenshot pipeline; after each build, actually launch the app and inspect the screenshots for UI and runtime issues.
+
+#### Item 1 · Container startup failure
+
+- Fedora and Ubuntu both fail to enter the terminal after installation; the container fails to start. Handled as the top-priority issue.
+
+#### Item 2 · Temporarily remove the Software page
+
+- Temporarily disable and remove the content of the "Software" page, while keeping the "Software" tab in the bottom Dock for future features.
+
+#### Item 3 · Remove redundant UI styles
+
+- Remove both the Miuix and Material UI styles and their entries; keep only the in-house style.
+
+#### Item 4 · Collapsible color panels
+
+- Change the Monet color schemes and terminal custom colors to the common web-style expandable/collapsible accordion pattern, replacing the current broken expand/collapse interaction.
+
+#### Item 5 · Terminal history
+
+- Terminal history can be set to unlimited lines.
+- Support exporting history records.
+- Support clearing history; a second confirmation is required before clearing.
+
+#### Item 6 · Card appearance and settings
+
+- Keep the current independent rounded-card design; do not merge cards together or separate them with white lines.
+- Change card corners to a better-looking continuous-curvature rounded rectangle.
+- Increase transparency and add a frosted feel to cards (dark black / light white).
+- Add card settings in Appearance: transparency, frost level, whether to follow the theme color, custom color.
+
+#### Item 7 · Major keyboard overhaul
+
+- Arrow keys of the PC virtual keyboard stay inside the main key area; only fine-tune their position within the original area while keeping the inverted-trapezoid arrangement — do not move them out or add an extra standalone row.
+- Unify key proportions and spacing rules for portrait and landscape, scaling only with the overall screen; fix the portrait issues of keys being too long/flat, horizontal spacing too large and vertical spacing too small.
+- Key labels on both the PC virtual keyboard and the bottom toolbar must not overflow the keycap bounds; compute one font size based on the longest label and apply it to all keys (symbol, function and letter keys).
+- Add an accent-color switch to the 4th function row: when enabled, key backgrounds become a translucent, lighter, less saturated accent color while text color stays unchanged.
+- The 4th row is customizable; default 7 keys: Input method / Copy / Paste / Settings / Hide / Float / Keyboard.
+- Replace the rightmost "Paste" on the 3rd row with "Enter".
+- Row 1: ESC / — HOME ↑ END PGUP
+- Row 2: ⇤(TAB) CTRL ALT ← ↓ → PGDN
+- Row 3: ^C ^D | ~ \ - Enter
+- No longer distinguish portrait and landscape; the floating keyboard works in any orientation.
+- Remove the "Landscape/tablet floating keyboard" switch in terminal settings.
+- Floating mode is off by default; tap "Float" on the 4th row to enable, tap again to disable.
+- The "Hide" key hides the key bar; "Enter" sends Enter.
+
+#### Item 8 · Official distro icons
+
+- On the download page and the container list on the home page, replace the first-letter square with each distro's official icon / logo in the top-left corner.
+
+#### Item 9 · Major UI hierarchy overhaul
+
+- Redesign the overall primary/secondary hierarchy: elements must not all be equally prominent; highlight key content and push secondary content back.
+- Do not use the same bright theme color for all component outlines; lower them by at least one level to a dimmer shade of the same hue, using a stronger accent only for key components.
+
+#### Item 10 · Local custom rootfs import
+
+- The download page supports picking a rootfs archive ( .tar / .tar.xz / .tar.gz ) locally to import and install as a container; the link and distro configuration methods already exist and are not duplicated.
+
+#### Item 11 · Complete the official slider interaction for the bottom Dock
+
+- I checked the LiquidBottomTabs source of the official AndroidLiquidGlass sample: the slider you mean is the selected block that can be pressed and dragged left/right, snapping back to the matching tab on release; the current implementation only has tap-scale and indeed does not use this interaction.
+- 0.0.5 must implement it with the official original parameters, without changing values on our own:
+- Dock height 64dp, padding 4dp; slider size 56dp, width 1 / number of tabs;
+- pressedScale = 78f / 56f, initialScale = 1f, visibilityThreshold = 0.001f;
+- During drag, convert the index by horizontal displacement divided by one tab's width; round and snap on release;
+- The whole Dock uses blur(8dp), lens(24dp, 24dp), vibrancy();
+- The slider uses lens(10dp * progress, 14dp * progress, chromaticAberration = true), with highlight, shadow and velocity stretch;
+- While dragging, the whole panel shifts 4dp with EaseOut based on the offset; after release it springs back with spring(1f, 300f, 0.5f);
+- The selected icon scales from 1f to 1.2f by progress.
+- In landscape or on tablets, the left vertical Dock uses the same interaction with vertical dragging.
