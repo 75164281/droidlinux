@@ -61,3 +61,11 @@
 ```
 
 Debug 版使用 debug 签名。构建需要 Android SDK Platform 37 与 Build-Tools 37.0.0、NDK 26。
+
+## 许可说明
+
+本项目主体代码采用 Apache License 2.0，允许他人修改、再分发，包括闭源使用。
+
+但项目包含并链接了 GPL-2.0 的 proot（`third_party/proot` 源码及 `jniLibs` 下的 `libproot*.so`）。因此，任何包含 proot 的完整分发物（如 APK）须整体遵循 GPL-2.0：可以修改，但再分发时必须提供对应源码并保持 GPL-2.0，不得闭源。
+
+`third_party/talloc` 为 LGPL-3.0-or-later。
