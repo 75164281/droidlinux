@@ -117,10 +117,10 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                 } else dest
             }.getOrNull()
             if (res == null) {
-                Toast.makeText(ctx, "字体文件无效或过大（>30MB），已保留原字体", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.tr("字体文件无效或过大（>30MB），已保留原字体"), Toast.LENGTH_LONG).show()
             } else {
                 Settings.update { it.copy(termFontPath = res.absolutePath) }
-                Toast.makeText(ctx, "已应用字体：${res.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.tr("已应用字体：${res.name}"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -172,7 +172,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                     Spacer(Modifier.width(6.dp))
                     DButton("恢复", onClick = {
                         Settings.update { it.copy(termFontPath = "") }
-                        Toast.makeText(ctx, "已恢复系统等宽字体", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, Lang.tr("已恢复系统等宽字体"), Toast.LENGTH_SHORT).show()
                     }, primary = false, height = 36.dp)
                 }
             }
@@ -274,7 +274,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                     "导出历史",
                     onClick = {
                         if (TerminalHistory.text().isBlank() && containers.none { TerminalHistory.textFor(it.id).isNotBlank() }) {
-                            Toast.makeText(ctx, "暂无终端历史", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, Lang.tr("暂无终端历史"), Toast.LENGTH_SHORT).show()
                         } else {
                             exportPick = true
                         }
@@ -389,7 +389,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                         .droidClick {
                             val name = com.ymd.linux.core.Backup.exportTerminalHistory(ctx, null, "latest")
                             exportPick = false
-                            Toast.makeText(ctx, "终端历史已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, Lang.tr("终端历史已导出到 Download/DroidLinux/terminal_history/$name"), Toast.LENGTH_LONG).show()
                         }.padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -402,11 +402,11 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                         Modifier.fillMaxWidth().clip(squircle(12.dp)).background(colors.surfaceHigh.copy(alpha = 0.40f))
                             .droidClick {
                                 if (hist.isBlank()) {
-                                    Toast.makeText(ctx, "这个容器还没有保存的历史", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, Lang.tr("这个容器还没有保存的历史"), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val name = com.ymd.linux.core.Backup.exportTerminalHistory(ctx, c.id, c.name)
                                     exportPick = false
-                                    Toast.makeText(ctx, "终端历史已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(ctx, Lang.tr("终端历史已导出到 Download/DroidLinux/terminal_history/$name"), Toast.LENGTH_LONG).show()
                                 }
                             }.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -436,7 +436,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                 onConfirm = {
                     TerminalHistory.clear()
                     confirmClearHistory = false
-                    Toast.makeText(ctx, "终端历史已清除", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, Lang.tr("终端历史已清除"), Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = { confirmClearHistory = false }
             )

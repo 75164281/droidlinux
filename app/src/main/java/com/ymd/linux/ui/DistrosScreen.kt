@@ -145,7 +145,7 @@ fun DistrosScreen(
 
     fun install(d: Distro, opt: VersionOption?) {
         if (opt == null) {
-            Toast.makeText(ctx, "还没有可用的 ARM64 版本", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Lang.tr("还没有可用的 ARM64 版本"), Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {

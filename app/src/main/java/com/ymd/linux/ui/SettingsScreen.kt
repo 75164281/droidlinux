@@ -92,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -120,10 +121,17 @@ fun SettingsScreen(
             targetState = page,
             // 0.3.1：设置页切换也不整页横滑，交给页面内组件依次浮上来
             transitionSpec = {
-                ContentTransform(
-                    targetContentEnter = EnterTransition.None,
-                    initialContentExit = fadeOut(tween(120))
-                )
+                // 0.3.2 第 1 条：设置页也遵循「页面切换方式 / 全局动画速度」
+                val sp = Settings.state.animSpeed.coerceIn(0.5f, 2f)
+                if (Settings.state.pageAnimStyle == 1) {
+                    androidx.compose.animation.fadeIn(tween((180 / sp).toInt().coerceAtLeast(60))) togetherWith
+                        fadeOut(tween((140 / sp).toInt().coerceAtLeast(60)))
+                } else {
+                    ContentTransform(
+                        targetContentEnter = EnterTransition.None,
+                        initialContentExit = fadeOut(tween((120 / sp).toInt().coerceAtLeast(50)))
+                    )
+                }
             },
             label = "settingsPage"
         ) { p ->
@@ -138,6 +146,7 @@ fun SettingsScreen(
                 "backup" -> BackupPage(bottomPadding) { page = "root" }
                 "advanced" -> AdvancedPage(bottomPadding) { page = "root" }
                 "logs" -> LogsPage(bottomPadding) { page = "root" }
+                "language" -> LanguagePage(bottomPadding) { page = "root" }
                 "about" -> AboutPage(bottomPadding) { page = "root" }
                 else -> SettingsRoot(bottomPadding) { page = it }
             }
@@ -163,6 +172,7 @@ private fun SettingsRoot(bottomPadding: Dp, onOpen: (String) -> Unit) {
                     NavRow(Icons.Rounded.Palette, "外观") { onOpen("appearance") }
                     NavRow(Icons.Rounded.Terminal, "终端与键盘") { onOpen("terminal") }
                     NavRow(Icons.Rounded.Download, "下载设置") { onOpen("download") }
+                    NavRow(Icons.Rounded.Info, "语言") { onOpen("language") }
                 }
                 }
             }
@@ -319,7 +329,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
             val text = runCatching {
                 ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
-            if (text == null) Toast.makeText(ctx, "无法读取文件", Toast.LENGTH_SHORT).show()
+            if (text == null) Toast.makeText(ctx, Lang.tr("无法读取文件"), Toast.LENGTH_SHORT).show()
             else Toast.makeText(ctx, runCatching { ThemeFile.importJson(text) }.getOrElse { "导入失败：主题文件格式不正确" }, Toast.LENGTH_LONG).show()
         }
     }
@@ -499,6 +509,39 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                 onSelect = { i -> Settings.update { it.copy(textSize = i) } }
             )
         }
+        Group("动画设置") {
+            DText("页面切换方式", size = 12.5.sp, color = colors.textDim, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            DSlideSelector(
+                options = listOf("整页浮动", "简单切换"),
+                selected = s.pageAnimStyle.coerceIn(0, 1),
+                onSelect = { i -> Settings.update { it.copy(pageAnimStyle = i) } }
+            )
+            Spacer(Modifier.height(10.dp))
+            DText("容器打开方式", size = 12.5.sp, color = colors.textDim, weight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            DSlideSelector(
+                options = listOf("放大进入", "全屏淡入淡出"),
+                selected = s.containerOpenStyle.coerceIn(0, 1),
+                onSelect = { i -> Settings.update { it.copy(containerOpenStyle = i) } }
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DText("全局动画速度", size = 13.sp, modifier = Modifier.weight(1f))
+                DText(
+                    "${String.format(Locale.US, "%.2f", s.animSpeed)}×",
+                    size = 12.sp, color = colors.primary, weight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(squircle(8.dp)).droidClick { valueEdit = "animSpeed" }.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            DSlider(
+                value = s.animSpeed,
+                onChange = { v -> Settings.update { it.copy(animSpeed = ((v * 100).roundToInt() / 100f).coerceIn(0.5f, 2f)) } },
+                range = 0.5f..2f,
+                modifier = Modifier.fillMaxWidth()
+            )
+            DText("数值可点击自定义（0.50×–2.00×，越大越快）；统一影响页面切换、开屏、容器进出、设置页与悬浮窗等动效。", size = 11.sp, color = colors.textDim)
+        }
         Group("背景") {
             DSlideSelector(
                 options = listOf("纯色", "主题渐变", "自定义", "壁纸"),
@@ -664,6 +707,14 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
 
     valueEdit?.let { key ->
         when (key) {
+            "animSpeed" -> DNumberInputDialog(
+                "自定义动画速度", String.format(Locale.US, "%.2f", s.animSpeed), "×", "输入范围：0.50 – 2.00（越大越快）",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val v = raw.coerceIn(0.5f, 2f)
+                Settings.update { it.copy(animSpeed = v) }
+                valueEdit = null
+            }
             "uiScale" -> DNumberInputDialog(
                 "自定义全局缩放", "${(s.uiScale * 100).roundToInt()}", "%", "输入范围：50 – 180（更细的 1% 步进）",
                 onDismiss = { valueEdit = null }
@@ -671,7 +722,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                 val pct = raw.roundToInt().coerceIn(50, 180)
                 scaleCustom = true
                 Settings.update { it.copy(uiScale = pct / 100f, uiScaleAuto = false) }
-                if (raw.roundToInt() != pct) Toast.makeText(ctx, "已限制在 50%–180%", Toast.LENGTH_SHORT).show()
+                if (raw.roundToInt() != pct) Toast.makeText(ctx, Lang.tr("已限制在 50%–180%"), Toast.LENGTH_SHORT).show()
                 valueEdit = null
             }
             "cardAlpha" -> DNumberInputDialog(
@@ -964,7 +1015,7 @@ private fun BackupPage(bottomPadding: Dp, onBack: () -> Unit) {
         Group("设置备份") {
             DButton("导出设置备份（JSON）", onClick = {
                 val name = Backup.export(ctx)
-                Toast.makeText(ctx, "已导出到 Download/DroidLinux/backup/$name", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.tr("已导出到 Download/DroidLinux/backup/$name"), Toast.LENGTH_LONG).show()
             }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             DButton("导入设置备份", onClick = { settingsImporter.launch(arrayOf("*/*")) }, primary = false, modifier = Modifier.fillMaxWidth())
@@ -989,7 +1040,7 @@ private fun BackupPage(bottomPadding: Dp, onBack: () -> Unit) {
                     }
                     DButton("导出容器", onClick = {
                         val name = Backup.exportContainer(ctx, c)
-                        Toast.makeText(ctx, "已导出到 Download/DroidLinux/backup/$name", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, Lang.tr("已导出到 Download/DroidLinux/backup/$name"), Toast.LENGTH_LONG).show()
                     }, primary = false, height = 36.dp)
                 }
             }
@@ -999,12 +1050,12 @@ private fun BackupPage(bottomPadding: Dp, onBack: () -> Unit) {
         Group("其他导出") {
             DButton("导出诊断日志", onClick = {
                 val name = Backup.exportLogs(ctx)
-                Toast.makeText(ctx, "已导出到 Download/DroidLinux/log/$name", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.tr("已导出到 Download/DroidLinux/log/$name"), Toast.LENGTH_LONG).show()
             }, primary = false, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             DButton("导出终端历史", onClick = {
                 val name = Backup.exportTerminalHistory(ctx)
-                Toast.makeText(ctx, "已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.tr("已导出到 Download/DroidLinux/terminal_history/$name"), Toast.LENGTH_LONG).show()
             }, primary = false, modifier = Modifier.fillMaxWidth())
         }
         DText("所有导出统一保存在手机 Download/DroidLinux/ 下：log/、terminal_history/、backup/。", size = 11.5.sp, color = colors.textDim)
@@ -1099,7 +1150,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.3.1 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.3.2 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
@@ -1122,13 +1173,13 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                         for ((id, _) in editList) {
                             val v = (editValues[id] ?: "").trim()
                             if (v.isNotEmpty() && !v.startsWith("http://") && !v.startsWith("https://")) {
-                                Toast.makeText(ctx, "${editList.firstOrNull { it.first == id }?.second ?: id} 地址格式不正确", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, Lang.tr("${editList.firstOrNull { it.first == id }?.second ?: id} 地址格式不正确"), Toast.LENGTH_SHORT).show()
                                 return@DConfirmButtons
                             }
                             Settings.putMirror(id, v)
                         }
                         editOpen = false
-                        Toast.makeText(ctx, "镜像站已保存", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, Lang.tr("镜像站已保存"), Toast.LENGTH_SHORT).show()
                 }, onDismiss = { editOpen = false })
             }
         }
@@ -1185,7 +1236,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
                 DButton("连接 Shizuku", onClick = {
                     if (!shizukuInstalled) {
                         shizukuStatus = "未安装 Shizuku"
-                        Toast.makeText(ctx, "未检测到 Shizuku，请先安装 Shizuku", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, Lang.tr("未检测到 Shizuku，请先安装 Shizuku"), Toast.LENGTH_LONG).show()
                     } else {
                         shizukuStatus = "已检测到 Shizuku（Binder 授权需在 Shizuku 应用中确认）"
                     }
@@ -1218,7 +1269,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 DButton("打开开发者选项", onClick = {
                     runCatching { ctx.startActivity(devOptionsIntent) }
-                        .onFailure { Toast.makeText(ctx, "无法打开开发者选项", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(ctx, Lang.tr("无法打开开发者选项"), Toast.LENGTH_SHORT).show() }
                 }, primary = false, modifier = Modifier.fillMaxWidth())
             }
         }
@@ -1308,7 +1359,7 @@ private fun AdvancedPage(bottomPadding: Dp, onBack: () -> Unit) {
         Group("重置") {
             DButton("恢复默认设置", onClick = {
                 Settings.update { com.ymd.linux.core.AppSettings() }
-                Toast.makeText(ctx, "已恢复默认设置", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.tr("已恢复默认设置"), Toast.LENGTH_SHORT).show()
             }, primary = false, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -1335,6 +1386,27 @@ private fun CheckRow(text: String, sub: String, checked: Boolean, onClick: () ->
         Column(Modifier.weight(1f)) {
             DText(text, size = 13.sp, weight = FontWeight.Medium)
             if (sub.isNotBlank()) DText(sub, size = 10.5.sp, color = colors.textDim)
+        }
+    }
+}
+
+@Composable
+private fun LanguagePage(bottomPadding: Dp, onBack: () -> Unit) {
+    val colors = LocalDroid.current
+    val s = Settings.state
+    SubPage("语言", "全局界面语言 · 目前支持中文和美式英语", bottomPadding, onBack) {
+        Group("界面语言") {
+            DSlideSelector(
+                options = listOf("中文", "English (US)"),
+                selected = if (s.language == "en") 1 else 0,
+                onSelect = { i -> Settings.update { it.copy(language = if (i == 1) "en" else "zh") } }
+            )
+            Spacer(Modifier.height(8.dp))
+            DText(
+                if (s.language == "en") "English (US) is applied to the interface. Some dynamically generated system messages may still fall back to Chinese."
+                else "切换后立即生效，英文使用美式英语；个别系统动态消息可能仍保留中文。",
+                size = 11.sp, color = colors.textDim
+            )
         }
     }
 }
@@ -1470,7 +1542,7 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
             onConfirm = {
                 val name = Backup.exportLogs(ctx, exportSel.toList())
                 showExport = false
-                Toast.makeText(ctx, "已导出到 Download/DroidLinux/log/$name", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.tr("已导出到 Download/DroidLinux/log/$name"), Toast.LENGTH_LONG).show()
             }
         )
     }
@@ -1497,7 +1569,7 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
                 if (viewId != null && viewId in clearSel) viewId = null
                 showClear = false
                 refresh++
-                Toast.makeText(ctx, "已清空 ${clearSel.size} 段日志", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.tr("已清空 ${clearSel.size} 段日志"), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1569,6 +1641,7 @@ private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
     val colors = LocalDroid.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val repoUrl = "https://github.com/75164281/droidlinux"
+    var aboutIconPlay by remember { mutableIntStateOf(0) }
 
     SubPage("关于", "应用信息、GitHub 仓库与开源许可", bottomPadding, onBack) {
         // ---------- 顶部：左右完全等宽等高的两个圆角矩形 ----------
@@ -1583,20 +1656,13 @@ private fun AboutPage(bottomPadding: Dp, onBack: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        Modifier.size(60.dp).clip(squircle(19.dp)).background(colors.primary.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { c ->
-                                android.widget.ImageView(c).apply {
-                                    setImageResource(com.ymd.linux.R.mipmap.ic_launcher)
-                                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                                }
-                            },
-                            modifier = Modifier.size(60.dp).clip(squircle(19.dp))
-                        )
-                    }
+                    // 0.3.2 第 3 条：进入关于页自动播放一次「竖条倒下」，点击图标可再播放
+                    AnimatedTerminalGlyphBadge(
+                        size = 60.dp,
+                        playKey = aboutIconPlay,
+                        autoStart = true,
+                        onClick = { aboutIconPlay++ }
+                    )
                     Spacer(Modifier.height(12.dp))
                     DText("DroidLinux ${BuildConfig.VERSION_NAME}", size = 16.sp, weight = FontWeight.SemiBold, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(6.dp))

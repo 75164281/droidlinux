@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ymd.linux.core.Settings
 import kotlin.math.roundToInt
 
 /**
@@ -39,10 +40,15 @@ fun StaggerHost(
     itemMs: Int = 420,
     content: @Composable () -> Unit
 ) {
-    val total = ((itemCount.coerceAtLeast(1) - 1) * stepMs + itemMs).coerceAtLeast(itemMs)
-    val clock = remember(key) { Animatable(if (enabled) 0f else 1f) }
-    LaunchedEffect(key, enabled) {
-        if (!enabled) {
+    val pageStyle = Settings.state.pageAnimStyle
+    val speed = Settings.state.animSpeed.coerceIn(0.5f, 2f)
+    val effEnabled = enabled && pageStyle == 0
+    val scaledStep = (stepMs / speed).roundToInt().coerceAtLeast(12)
+    val scaledItem = (itemMs / speed).roundToInt().coerceAtLeast(120)
+    val total = ((itemCount.coerceAtLeast(1) - 1) * scaledStep + scaledItem).coerceAtLeast(scaledItem)
+    val clock = remember(key) { Animatable(if (effEnabled) 0f else 1f) }
+    LaunchedEffect(key, effEnabled) {
+        if (!effEnabled) {
             clock.snapTo(1f)
         } else {
             clock.snapTo(0f)
@@ -50,7 +56,7 @@ fun StaggerHost(
             clock.animateTo(1f, tween(total, easing = LinearEasing))
         }
     }
-    val spec = remember(total, stepMs, itemMs) { StaggerSpec(total.toFloat(), stepMs, itemMs) }
+    val spec = remember(total, scaledStep, scaledItem) { StaggerSpec(total.toFloat(), scaledStep, scaledItem) }
     val clockState = remember(clock) { derivedStateOf { clock.value } }
     CompositionLocalProvider(LocalStaggerClock provides clockState, LocalStaggerSpec provides spec) {
         content()

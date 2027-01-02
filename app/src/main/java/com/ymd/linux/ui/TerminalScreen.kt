@@ -281,7 +281,7 @@ fun TerminalScreen(
 
     fun copyScreen(text: String) {
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(ctx, "已复制到剪贴板（${text.length} 字）", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Lang.tr("已复制到剪贴板（${text.length} 字）"), Toast.LENGTH_SHORT).show()
     }
     fun pasteClipboard() {
         val t = clipboard.getText()?.text
@@ -353,19 +353,22 @@ fun TerminalScreen(
       BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         // 0.3.1 第 4 条：全局统一面板比例 —— 以横屏悬浮的 264 × 166 为基准，
         // 悬浮态 = 顶栏 34 + 键盘区；非悬浮态去掉顶栏，只保留同一比例的键盘区。
-        val termPanelW = if (landscape) {
+        // 0.3.2 第 4 条：悬浮态保持 0.3.1 的统一全局比例；竖屏固定态面板左右边距与下方信息栏（8dp）对齐，
+        // 宽度铺满信息栏宽度，高度沿用同一 264×166 比例再去掉顶栏。
+        val floatPanelW = if (landscape) {
             minOf(leftHalf - 12.dp, 264.dp).coerceAtLeast(188.dp)
         } else {
             minOf(maxWidth - 32.dp, 264.dp).coerceAtLeast(200.dp)
         }
-        val termFloatH = termPanelW * (166f / 264f)
+        val termFloatH = floatPanelW * (166f / 264f)
         val termTopH = 34.dp
-        val termFixedH = termFloatH - termTopH
-        val termBodyH = (termFixedH - 4.dp).coerceAtLeast(96.dp)
-        val landPanelW = termPanelW
+        val vkFloatWidth = floatPanelW
+        val floatBodyH = (termFloatH - termTopH - 4.dp).coerceAtLeast(96.dp)
+        val fixedPanelW = if (landscape) floatPanelW else (maxWidth - 16.dp).coerceAtLeast(200.dp)
+        val termFixedH = fixedPanelW * (166f / 264f) - termTopH
+        val landPanelW = fixedPanelW
         val landPanelH = termFixedH
-        val vkFloatWidth = termPanelW
-        val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + termPanelW + 8.dp
+        val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + floatPanelW + 8.dp
         val barRisePx = with(density) { 22.dp.toPx() }
         val infoRisePx = with(density) { 14.dp.toPx() }
         // 0.2.3：横屏信息栏高度 —— 工具栏未悬浮时底边停在它上边缘上方一点点（有明确下边界）；
@@ -408,21 +411,30 @@ fun TerminalScreen(
                     val keepPanelForFade = infoExpanded && vkMode == 0 && !barFloating && panelStillFading
                     Box(
                         Modifier.fillMaxWidth().then(
-                            if (infoExpanded || infoAnimating) Modifier.height(toolbarAreaH)
+                            if (infoExpanded || infoAnimating || showQuick) Modifier.height(toolbarAreaH)
                             else Modifier.onSizeChanged { sz ->
                                 // 只在非悬浮、工具栏模式收起态记录，作为信息栏展开高度基准
-                                if (vkMode == 0 && showBar && !barFloating) {
+                                if (vkMode == 0 && showBar && !barFloating && !showQuick) {
                                     val h = with(density) { sz.height.toDp() }
                                     if (h > 90.dp) toolbarAreaH = h
                                 }
                             }
                         )
                     ) {
+                        // 0.3.2 第 5 条：竖屏终端设置面板直接贴合工具栏/信息栏所占区域，保持滚动容器方便预览
+                        if (showQuick) {
+                            TerminalQuickSettingsPanel(
+                                modifier = Modifier.matchParentSize().padding(horizontal = 8.dp),
+                                onDismiss = { showQuick = false },
+                                onCopy = { copyScreen(session.emulator.visibleText()) },
+                                onPaste = { pasteClipboard() }
+                            )
+                        } else {
                         // 基础层：工具栏/键盘 + 底部信息行（自然布局，贴底对齐）
                         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
                             if (fixedBarVisible || fixedKbVisible || keepPanelForFade) {
                                 Box(
-                                    Modifier.align(Alignment.CenterHorizontally).width(termPanelW)
+                                    Modifier.align(Alignment.CenterHorizontally).width(fixedPanelW)
                                         .height(termFixedH)
                                         .graphicsLayer {
                                             val ep = enterProgress().coerceIn(0f, 1f)
@@ -498,7 +510,8 @@ fun TerminalScreen(
                                 rows = termRows, cols = termCols, fontSize = fontSize,
                                 landscape = false, expanded = true,
                                 modifier = Modifier.matchParentSize()
-                                    .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
+                                    // 0.3.2 第 4 条：展开时最顶部与工具栏最顶部严格重合（不再留 4dp 上边距）
+                                    .navigationBarsPadding().padding(horizontal = 8.dp).padding(bottom = 4.dp)
                                     .drawWithContent {
                                         val p = infoProgress.value.coerceIn(0f, 1f)
                                         val h = size.height
@@ -515,6 +528,7 @@ fun TerminalScreen(
                                     },
                                 onBack = onClose, onToggle = { setInfoExpanded(false) }
                             )
+                        }
                         }
                     }
                 }
@@ -721,7 +735,7 @@ fun TerminalScreen(
                         ) { DText(if (vkLocked) "🔒" else "🔓", size = 13.sp, color = if (vkLocked) colors.primary else colors.textDim) }
                     }
                     // 0.2.0：悬浮工具栏与悬浮电脑键盘共用同一固定尺寸容器，切换时原位同尺寸淡入淡出
-                    Box(Modifier.fillMaxWidth().height(termBodyH)) {
+                    Box(Modifier.fillMaxWidth().height(floatBodyH)) {
                         AnimatedContent(
                             targetState = if (vkMode == 1) 1 else 0,
                             transitionSpec = {
@@ -756,17 +770,16 @@ fun TerminalScreen(
         }
 
         // ---------------- 终端设置面板 ----------------
-        DroidSheet(visible = showQuick, title = "终端设置", onDismiss = { showQuick = false }) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 520.dp).scrollIsolation().verticalScroll(rememberScrollState())
-            ) {
-                TerminalSettingsUnified(
-                    scale = 0.86f,
-                    showClipboard = true,
-                    onCopy = { copyScreen(session.emulator.visibleText()) },
-                    onPaste = { pasteClipboard() }
-                )
-            }
+        // 0.3.2 第 5 条：横屏只占左半屏，左边距/宽度与信息栏、工具栏一致，做成滚动容器（右半屏终端保持可见可预览）
+        if (landscape && showQuick) {
+            TerminalQuickSettingsPanel(
+                modifier = Modifier.align(Alignment.TopStart)
+                    .padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
+                    .width(landPanelW).fillMaxHeight(),
+                onDismiss = { showQuick = false },
+                onCopy = { copyScreen(session.emulator.visibleText()) },
+                onPaste = { pasteClipboard() }
+            )
         }
 
         if (showTermHistory) {
@@ -777,8 +790,8 @@ fun TerminalScreen(
                 onCopy = { t -> copyScreen(t) },
                 onInsert = { t ->
                     val n = TerminalHistory.restoreRecord(session, t)
-                    if (n > 0) Toast.makeText(ctx, "已把 ${n} 行历史插入当前终端缓冲区", Toast.LENGTH_SHORT).show()
-                    else Toast.makeText(ctx, "这段历史为空或未能插入", Toast.LENGTH_SHORT).show()
+                    if (n > 0) Toast.makeText(ctx, Lang.tr("已把 ${n} 行历史插入当前终端缓冲区"), Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(ctx, Lang.tr("这段历史为空或未能插入"), Toast.LENGTH_SHORT).show()
                     showTermHistory = false
                 }
             )
@@ -1130,6 +1143,49 @@ private fun StatusTag(text: String) {
 }
 
 /** 自绘底部抽屉：半透明遮罩 + 从底部滑入的圆角面板 */
+@Composable
+private fun TerminalQuickSettingsPanel(
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onPaste: () -> Unit
+) {
+    val colors = LocalDroid.current
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(colors.surface.copy(alpha = 0.96f))
+            .border(1.dp, colors.outline.copy(alpha = 0.35f), shape)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DText("终端设置", size = 14.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(30.dp).clip(squircle(10.dp))
+                    .background(colors.surfaceHigh.copy(alpha = 0.7f))
+                    .droidClick(onDismiss),
+                contentAlignment = Alignment.Center
+            ) { DText("✕", size = 13.sp, color = colors.textDim, weight = FontWeight.Bold) }
+        }
+        Column(
+            Modifier.fillMaxWidth().weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp)
+                .padding(bottom = 6.dp)
+        ) {
+            TerminalSettingsUnified(
+                scale = 0.86f,
+                showClipboard = true,
+                onCopy = onCopy,
+                onPaste = onPaste
+            )
+        }
+    }
+}
+
 @Composable
 fun DroidSheet(
     visible: Boolean,

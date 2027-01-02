@@ -5,7 +5,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -234,7 +238,7 @@ fun DroidRoot() {
             var splashLanded by remember { mutableStateOf(false) }
             LaunchedEffect(homeReady) {
                 if (homeReady) {
-                    delay(1250)
+                    delay((1250 / settings.animSpeed.coerceIn(0.5f, 2f)).toLong())
                     splashLanded = false
                 }
             }
@@ -263,10 +267,17 @@ fun DroidRoot() {
                                 targetState = tabIndex.coerceIn(0, DockTab.entries.size - 1),
                                 // 0.3.1：页面切换不再整页缩放淡入，交给页面内组件依次浮上来
                                 transitionSpec = {
-                                    ContentTransform(
-                                        targetContentEnter = EnterTransition.None,
-                                        initialContentExit = fadeOut(tween(130, easing = Motion.Emphasized))
-                                    )
+                                    val sp = settings.animSpeed.coerceIn(0.5f, 2f)
+                                    if (settings.pageAnimStyle == 1) {
+                                        // 0.3.2 第 1 条：简单切换 —— 只做短淡入淡出，不播组件依次浮动
+                                        fadeIn(tween((180 / sp).toInt().coerceAtLeast(60))) togetherWith
+                                            fadeOut(tween((140 / sp).toInt().coerceAtLeast(60)))
+                                    } else {
+                                        ContentTransform(
+                                            targetContentEnter = EnterTransition.None,
+                                            initialContentExit = fadeOut(tween((130 / sp).toInt().coerceAtLeast(50), easing = Motion.Emphasized))
+                                        )
+                                    }
                                 },
                                 label = "mainTab",
                                 modifier = Modifier.fillMaxSize()
@@ -288,7 +299,8 @@ fun DroidRoot() {
                                             onStop = { c -> stopContainer(c) },
                                             onFloat = { c -> toggleFloatingFor(c) },
                                             onStart = { c -> startContainer(c) },
-                                            logoLanded = splashLanded
+                                            logoLanded = splashLanded,
+                                            directFadeOpen = settings.containerOpenStyle == 1
                                         )
                                         DockTab.DESKTOP.ordinal -> DesktopScreen(bottomPadding = contentBottom)
                                         DockTab.DISTROS.ordinal -> DistrosScreen(
@@ -320,28 +332,44 @@ fun DroidRoot() {
                     // 0.3.0 第 3 条：进入先快后慢（Emphasized decelerate），退出先慢后快（Emphasized accelerate），
                     // 时长在 0.2.x（460 / 340ms）基础上整体放慢，让扩散变色过程看得更清楚
                     // 0.3.1 第 2 条：关闭越到后面越慢、不回弹（值先快降后慢落，使用减速曲线）
-                    val exitEase = remember { Motion.EmphasizedDecelerate }
+                    val animSp = settings.animSpeed.coerceIn(0.5f, 2f)
+                    val fadeOpen = settings.containerOpenStyle == 1
+                    // 0.3.2 第 2 条：进入/返回同速，约 0.48s（受全局动画速度缩放），跟手、干净利落
+                    val zoomEnterMs = if (fadeOpen) (220 / animSp).toInt().coerceAtLeast(70)
+                        else (480 / animSp).toInt().coerceAtLeast(160)
+                    val zoomExitMs = if (fadeOpen) (200 / animSp).toInt().coerceAtLeast(70) else zoomEnterMs
                     LaunchedEffect(cur) {
                         if (cur != null) {
                             if (zoomSession == null) {
-                                val info = EnterZoom.take()
-                                zoomOrigin = info?.rect
-                                zoomRadiusPx = info?.radiusPx ?: 0f
-                                zoomCardColor = info?.cardColor ?: zoomTermBg
-                                zoomBorderColor = info?.borderColor ?: colors.primary.copy(alpha = 0.62f)
+                                if (fadeOpen) {
+                                    // 直接全屏淡入淡出：不需要卡片矩形起点的缩放壳
+                                    zoomOrigin = null
+                                    zoomRadiusPx = 0f
+                                    zoomCardColor = zoomTermBg
+                                    zoomBorderColor = colors.primary.copy(alpha = 0f)
+                                } else {
+                                    val info = EnterZoom.take()
+                                    zoomOrigin = info?.rect
+                                    zoomRadiusPx = info?.radiusPx ?: 0f
+                                    zoomCardColor = info?.cardColor ?: zoomTermBg
+                                    zoomBorderColor = info?.borderColor ?: colors.primary.copy(alpha = 0.62f)
+                                }
                                 zoomSession = cur
                                 zoomProgress.snapTo(0f)
-                                // 内部按阶段处理：先切终端底色 → 再缓缓放大 → 内容浮现 → 信息栏 → 工具栏
-                                zoomProgress.animateTo(1f, tween(1250, easing = LinearEasing))
+                                zoomProgress.animateTo(1f, tween(zoomEnterMs, easing = LinearEasing))
                             } else {
                                 // 已在终端内切换会话（双指横滑 / 返回后台再打开）：直接切换内容，不重播放大
                                 zoomSession = cur
                                 if (zoomProgress.value < 0.999f) {
-                                    zoomProgress.animateTo(1f, tween(420, easing = LinearEasing))
+                                    zoomProgress.animateTo(
+                                        1f,
+                                        tween((if (fadeOpen) 160 else 260).coerceAtMost(260), easing = FastOutSlowInEasing)
+                                    )
                                 }
                             }
                         } else if (zoomSession != null) {
-                            zoomProgress.animateTo(0f, tween(560, easing = exitEase))
+                            // 返回与进入同速，线性回放各阶段，不做加速收尾
+                            zoomProgress.animateTo(0f, tween(zoomExitMs, easing = LinearEasing))
                             zoomSession = null
                         }
                     }
@@ -356,67 +384,66 @@ fun DroidRoot() {
                                     }
                                 }
                         ) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .drawWithContent {
-                                        val p = zoomProgress.value.coerceIn(0f, 1f)
-                                        val w = size.width
-                                        val h = size.height
-                                        val base = zoomOrigin?.let { r ->
-                                            Rect(
-                                                left = (r.left - rootWindowPos.x).coerceIn(0f, w),
-                                                top = (r.top - rootWindowPos.y).coerceIn(0f, h),
-                                                right = (r.right - rootWindowPos.x).coerceIn(0f, w),
-                                                bottom = (r.bottom - rootWindowPos.y).coerceIn(0f, h)
-                                            )
-                                        } ?: Rect(w * 0.16f, h * 0.22f, w * 0.84f, h * 0.78f)
-                                        // 阶段 A（0~0.16）：矩形保持卡片大小，只把底色过渡到终端背景色
-                                        val colorRaw = (p / 0.16f).coerceIn(0f, 1f)
-                                        val colorT = colorRaw * colorRaw * (3f - 2f * colorRaw)
-                                        // 阶段 B（0.16~0.80）：先慢后快缓缓放大
-                                        val expandRaw = ((p - 0.16f) / 0.64f).coerceIn(0f, 1f)
-                                        val expand = Motion.EmphasizedAccelerate.transform(expandRaw)
-                                        val rect = Rect(
-                                            base.left + (0f - base.left) * expand,
-                                            base.top + (0f - base.top) * expand,
-                                            base.right + (w - base.right) * expand,
-                                            base.bottom + (h - base.bottom) * expand
+                            val overlayMod = if (fadeOpen) {
+                                Modifier.fillMaxSize().background(zoomTermBg).graphicsLayer { alpha = zoomProgress.value }
+                            } else {
+                                Modifier.fillMaxSize().drawWithContent {
+                                    val p = zoomProgress.value.coerceIn(0f, 1f)
+                                    val w = size.width
+                                    val h = size.height
+                                    val base = zoomOrigin?.let { r ->
+                                        Rect(
+                                            left = (r.left - rootWindowPos.x).coerceIn(0f, w),
+                                            top = (r.top - rootWindowPos.y).coerceIn(0f, h),
+                                            right = (r.right - rootWindowPos.x).coerceIn(0f, w),
+                                            bottom = (r.bottom - rootWindowPos.y).coerceIn(0f, h)
                                         )
-                                        val corner = (zoomRadiusPx * (1f - expand)).coerceAtLeast(0f)
-                                        val path = Path().apply {
-                                            addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
-                                        }
-                                        val surface = lerp(zoomCardColor, zoomTermBg, colorT)
-                                        drawPath(path, surface)
-                                        clipPath(path) {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                        // 主题色描边线跟随边缘放大，铺满全屏时淡出消失
-                                        val borderAlpha = (1f - ((expandRaw - 0.72f) / 0.28f)).coerceIn(0f, 1f)
-                                        if (borderAlpha > 0.01f && expandRaw < 0.999f) {
-                                            drawPath(
-                                                path = path,
-                                                color = zoomBorderColor.copy(alpha = zoomBorderColor.alpha * borderAlpha),
-                                                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                                            )
-                                        }
+                                    } ?: Rect(w * 0.16f, h * 0.22f, w * 0.84f, h * 0.78f)
+                                    // 阶段 A（0~0.30）：矩形保持卡片大小，平滑过渡到终端背景色（不闪烁）
+                                    val colorRaw = (p / 0.30f).coerceIn(0f, 1f)
+                                    val colorT = colorRaw * colorRaw * (3f - 2f * colorRaw)
+                                    // 阶段 B（0.30~0.82）：自然放大到全屏（先快后稳的减速缓动，跟手利落）
+                                    val expandRaw = ((p - 0.30f) / 0.52f).coerceIn(0f, 1f)
+                                    val expand = Motion.EmphasizedDecelerate.transform(expandRaw)
+                                    val rect = Rect(
+                                        base.left + (0f - base.left) * expand,
+                                        base.top + (0f - base.top) * expand,
+                                        base.right + (w - base.right) * expand,
+                                        base.bottom + (h - base.bottom) * expand
+                                    )
+                                    val corner = (zoomRadiusPx * (1f - expand)).coerceAtLeast(0f)
+                                    val path = Path().apply {
+                                        addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
                                     }
-                            ) {
-                                Box(
-                                    Modifier.fillMaxSize().graphicsLayer {
-                                        val p = zoomProgress.value.coerceIn(0f, 1f)
-                                        val expandRaw = ((p - 0.16f) / 0.64f).coerceIn(0f, 1f)
-                                        val expand = Motion.EmphasizedAccelerate.transform(expandRaw)
-                                        val sp = 0.965f + 0.035f * expand
-                                        scaleX = sp
-                                        scaleY = sp
-                                        // 放大过程中（0.28~0.70）终端内容慢慢浮现，0.70 后完全显示
-                                        val ca = ((p - 0.28f) / 0.42f).coerceIn(0f, 1f)
-                                        alpha = ca * ca * (3f - 2f * ca)
-                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    val surface = lerp(zoomCardColor, zoomTermBg, colorT)
+                                    drawPath(path, surface)
+                                    clipPath(path) {
+                                        this@drawWithContent.drawContent()
                                     }
-                                ) {
+                                    val borderAlpha = (1f - ((expandRaw - 0.72f) / 0.28f)).coerceIn(0f, 1f)
+                                    if (borderAlpha > 0.01f && expandRaw < 0.999f) {
+                                        drawPath(
+                                            path = path,
+                                            color = zoomBorderColor.copy(alpha = zoomBorderColor.alpha * borderAlpha),
+                                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                }
+                            }
+                            Box(overlayMod) {
+                                val innerMod = if (fadeOpen) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
+                                    val p = zoomProgress.value.coerceIn(0f, 1f)
+                                    val expandRaw = ((p - 0.30f) / 0.52f).coerceIn(0f, 1f)
+                                    val expand = Motion.EmphasizedDecelerate.transform(expandRaw)
+                                    val sc = 0.965f + 0.035f * expand
+                                    scaleX = sc
+                                    scaleY = sc
+                                    // 放大过程中（0.36~0.74）终端内容逐渐浮现，0.74 后完全显示
+                                    val ca = ((p - 0.36f) / 0.38f).coerceIn(0f, 1f)
+                                    alpha = ca * ca * (3f - 2f * ca)
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                }
+                                Box(innerMod) {
                                     key(zs) {
                                         TerminalScreen(
                                             session = zs,
@@ -439,7 +466,7 @@ fun DroidRoot() {
                                                 val i = list.indexOf(zs)
                                                 if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
                                             },
-                                            enterProgress = { zoomProgress.value }
+                                            enterProgress = { if (fadeOpen) 1f else zoomProgress.value }
                                         )
                                     }
                                 }

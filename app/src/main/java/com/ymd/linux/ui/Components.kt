@@ -215,7 +215,8 @@ fun DText(
     lineHeight: TextUnit = TextUnit.Unspecified
 ) {
     androidx.compose.foundation.text.BasicText(
-        text = text,
+        // 0.3.2 第 7 条：读 Settings.state.language 会触发重组，切换语言后全局文字立即更新
+        text = Lang.tr(text),
         modifier = modifier,
         maxLines = maxLines,
         overflow = overflow,

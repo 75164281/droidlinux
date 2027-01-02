@@ -41,6 +41,11 @@ data class AppSettings(
     val bgWallpaperAlpha: Float = 0.48f,
     val bgWallpaperSat: Float = 2f,             // 0.3.1 默认 200%% 饱和度
     val showFps: Boolean = false,
+    // ---------- 0.3.2 动画与语言 ----------
+    val pageAnimStyle: Int = 0,                // 0 整页组件依次浮动 / 1 简单切换
+    val containerOpenStyle: Int = 0,           // 0 放大式进入 / 1 全屏淡入淡出
+    val animSpeed: Float = 1f,                 // 全局动画速度倍率 0.5..2.0（越大越快）
+    val language: String = "zh",               // zh 中文 / en 美式英语
 
     // ---------- 卡片外观 ----------
     val pureColorMode: Boolean = true,         // 纯色模式：关闭透明和磨砂计算
@@ -175,6 +180,10 @@ object Settings {
             bgWallpaperAlpha = prefs.getFloat("bgWallpaperAlpha", d.bgWallpaperAlpha),
             bgWallpaperSat = prefs.getFloat("bgWallpaperSat", d.bgWallpaperSat),
             showFps = prefs.getBoolean("showFps", d.showFps),
+            pageAnimStyle = prefs.getInt("pageAnimStyle", d.pageAnimStyle).coerceIn(0, 1),
+            containerOpenStyle = prefs.getInt("containerOpenStyle", d.containerOpenStyle).coerceIn(0, 1),
+            animSpeed = prefs.getFloat("animSpeed", d.animSpeed).coerceIn(0.5f, 2f),
+            language = prefs.getString("language", d.language) ?: d.language,
             pureColorMode = prefs.getBoolean("pureColorMode", d.pureColorMode),
             cardAlpha = storedAlpha.coerceIn(0.15f, 1f),
             cardBlur = storedBlur.coerceIn(0f, 40f),
@@ -229,6 +238,8 @@ object Settings {
                 .putInt("bgWallpaperBlur", next.bgWallpaperBlur).putFloat("bgWallpaperAlpha", next.bgWallpaperAlpha)
                 .putFloat("bgWallpaperSat", next.bgWallpaperSat)
                 .putBoolean("showFps", next.showFps)
+                .putInt("pageAnimStyle", next.pageAnimStyle).putInt("containerOpenStyle", next.containerOpenStyle)
+                .putFloat("animSpeed", next.animSpeed).putString("language", next.language)
                 .putBoolean("pureColorMode", next.pureColorMode)
                 .putFloat("cardAlpha", next.cardAlpha).putFloat("cardBlur", next.cardBlur)
                 .putBoolean("cardFollowTheme", next.cardFollowTheme).putInt("cardColor", next.cardColor)
