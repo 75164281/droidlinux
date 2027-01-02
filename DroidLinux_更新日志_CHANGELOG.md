@@ -10,6 +10,104 @@
 
 ## 简体中文
 
+### DroidLinux 0.2.0 更新内容（11 条）
+
+#### 第 1 条 · 下载系统、版本选择与推荐置顶
+
+- 重绘下载页系统图标，保持现有风格，优先采用官方 logo，主色与背景使用饱和度更低、更协调的配色；Fedora、Ubuntu 等效果好的图标继续保留。
+- 修正 Rocky Linux 图标不正确的问题。
+- 修复 Manjaro ARM logo 右半边显示不出来的问题。
+- 将「下载最新版」的液态玻璃按钮样式复用到版本选择展开按钮上。
+- 版本选择展开后，每个小版本不再重复显示发行版图标，左侧改为显示与图标主色对应的颜色圆点/色块，更简约。
+- 确认各系统版本列表从最新到最老的全部版本都能完整读取。
+- 全应用所有 MB 容量统一按 MiB（1024×1024 字节）计算，界面只标一个字母 M（如 788 M），不显示 MB/MiB 等详细单位。
+- 将 Fedora、Deepin、Ubuntu 全部设为置顶推荐。
+
+#### 第 2 条 · 滚动选择框边界滚动
+
+- 所有可展开的滚动选择框/滚动容器（包括莫奈取色、终端键盘颜色等），在框内滑到顶部或底部后，继续滑动不能带动外层页面滚动。
+
+#### 第 3 条 · 悬浮窗
+
+- 打开悬浮窗时，只能绑定当前正在运行的那个容器/终端会话，不能打开或切换到其他容器。
+- 悬浮窗四周可调节大小，但增加尺寸上限和下限，不能无限放大。
+- 悬浮窗内终端字号再缩小一些。
+- 底部「快速输入命令」和「发送」区域占用过大，需要缩小。
+- 顶部固定按钮也一起缩小。
+- 顶部「关闭」按钮移到最左边。
+- 顶部新增「全屏」按钮，点击后回到全屏终端样式。
+- 只有拖动状态下，悬浮窗接触屏幕最左侧或最右侧边缘并停留 3 秒，才收进侧边悬浮区；非拖动状态接触边缘不触发。
+- 收起后点一下即可展开，不需要额外操作。
+- 多个悬浮窗运行时：点一下展开第一个，再点一下切换到第二个，再点一下切换到第三个……到最后一个或没有下一个后再点一下回到第一个；始终只有当前悬浮窗展开，其余保持收纳状态。
+
+#### 第 4 条 · 终端布局、工具栏、键盘栏与闪退修复
+
+- 横屏状态下，上方信息栏与下方工具栏可以同时共存。
+- 横屏默认（非悬浮模式）下，底部工具栏整体缩小一点，左右与上方信息栏对齐。
+- 但工具栏那 7 个按钮不能跟着缩小，要保持原有大小，参考悬浮模式里做得好的样式。
+- 横屏下，上方信息栏默认展开；展开后的高度延伸到几乎贴着下方工具栏，左右与工具栏对齐。
+- 终端实时日志改为按可用高度显示：能显示多少行就显示多少行。
+- 模拟电脑键盘与工具栏整体大小一致，长、宽都相等。
+- 工具栏与电脑键盘之间采用无缝/无极切换：点键盘后在原位置以相同大小出现，不发生尺寸或位置跳变。
+- 不再强求电脑键盘按键为宽高相等的正方形，可适当加高，使整个键盘缩放匹配工具栏缩放，最终整体长宽相等。
+- 竖屏模式下，信息栏展开后的高度对齐到原工具栏最上面那条线。
+- 收起信息栏时，工具栏要自动打开，而不是隐藏。
+- 无论在竖屏还是横屏模式下，当工具栏或已切换为电脑键盘模式的工具栏处于悬浮状态时，下方默认展开；且展开/收起都不影响上方工具栏或电脑键盘模式切换区域。
+- 修复竖屏模式下点击展开底部工具栏时的闪退。
+- 修复竖屏模式下多次展开/收起工具栏或切换到键盘栏时的闪退；复现路径包括但不限于：任意退出终端再进入、任意切换横屏/竖屏、任意点击键盘栏与工具栏切换按钮、展开或收起信息栏；最后一步只要点一下信息栏的展开或收起就会直接闪退。需重点排查信息栏展开/收起的布局与状态更新逻辑。
+- 术语统一：
+  - 信息栏：显示运行状态、可展开/收起的那一栏。
+  - 工具栏：底部显示工具按钮、设置、隐藏等的那一栏，不再叫「键盘栏」。
+  - 工具栏切换到模拟电脑键盘模式后，可称为「键盘栏」。
+
+#### 第 5 条 · 软件市场
+
+- 在「软件」页面做一个软件市场，默认提供较多软件，并能在大部分不同发行版/版本之间自动匹配可安装的软件。
+- 增加「静默安装」：点击后读取软件包并在后台安装，不一定是终端指令（具体机制后续确认）。
+- 初期优先提供纯终端软件：编译器、终端游戏、小工具等；当前图形界面还不能用。
+- 如果列出带图形界面的软件，必须明确标注「当前版本暂无图形界面，无法运行」。
+
+#### 第 6 条 · 二级界面返回按钮与标题栏统一
+
+- 所有二级界面的返回按钮统一为设置里那种「<」小于号样式。
+- 修正各二级页面（设置里的外观、终端与键盘等）返回「<」不对齐的问题。
+- 统一各二级页面标题栏的居中方式与字体粗细。
+- 从终端返回主页面时的返回按钮也一并统一为同款「<」样式，并对齐、统一标题栏粗细。
+
+#### 第 7 条 · 外观卡片与颜色选择界面
+
+- 外观卡片删除「纯色模式」。
+- 外观卡片删除「磨砂度」。
+- 只保留「透明度」设置。
+- 所有选颜色的界面，「取消」和「使用这个颜色」按钮目前要滑动才能看见，调整为：
+  - 删除这两个按钮，改为点击屏幕外自动保存当前颜色；或
+  - 把按钮放在显眼位置，通过缩放 UI 等方式保证不超出卡片范围、直接能点到。
+- 兼容手机系统字体过大的情况，专门做适配。
+
+#### 第 8 条 · 终端样式与历史
+
+- 终端现有的 4 行配色/预设可以删掉或任意增删。
+- 增加「恢复默认」，点击后恢复默认样式。
+- 终端配色预设再增加几个莫奈取色风格的配色，总数增加到 10 个左右。
+- 终端历史导出支持选择是哪个容器内的终端历史。
+- 容器再次启动后，之前历史显示消失但实际仍可通过上键调出；新增「两指在终端上向下滑动」找回上一次会话历史的功能。
+
+#### 第 9 条 · 主页面容器信息统一两行
+
+- 主页每个容器的信息说明（如「Fedora · 45 · DNF · 788 M」这种系统/版本/包管理器/大小信息）统一改为两行显示，避免 Deepin 因放不下被迫换行、其他容器一行导致不统一。
+
+#### 第 10 条 · 响应式导航栏
+
+- 只有在手机横屏情况下，主页才把导航栏放到左侧。
+- 平板、折叠屏或大屏设备即使横屏，也依然使用底部导航栏。
+- 手机横屏的左侧导航栏继续使用液态玻璃库，但去掉滑块/滑动指示动画，只保留选中功能。
+
+#### 第 11 条 · 终端进出动画
+
+- 点击容器进入终端时，容器卡片/边框以流畅动画放大过渡到全屏（类似手机 App 打开动画）。
+- 退出终端时反向缩小回到原位置。
+- 动画优化为更明显的非线性缓动，更连贯、更优美，并在现有基础上稍微放慢一点。
+
 ### DroidLinux 0.1.2 更新内容
 
 - 修复 Fedora 等容器无法启动的问题，并自动识别容器 rootfs 自动修复。
@@ -661,6 +759,104 @@
 ---
 
 ## English
+
+### DroidLinux 0.2.0 Update Notes (11 items)
+
+#### Item 1 · Download systems, version selection and recommended pinning
+
+- Redraw the distro icons on the download page, keeping the current style and preferring official logos, with lower-saturation, more harmonious main and background colors; keep icons that already look good, such as Fedora and Ubuntu.
+- Fix the wrong Rocky Linux icon.
+- Fix the Manjaro ARM logo's right half not displaying.
+- Reuse the liquid glass button style of "Download latest" for the version-select expand button.
+- After the version list expands, each minor version no longer repeats the distro icon; the left side becomes a color dot/block matching the icon's main color, for a cleaner look.
+- Verify that every system's version list can be fully read from newest to oldest.
+- Unify all MB capacities across the app to MiB (1024×1024 bytes), showing only a single letter "M" in the UI (e.g. 788 M) without "MB/MiB" style unit detail.
+- Pin Fedora, Deepin and Ubuntu as recommended at the top.
+
+#### Item 2 · Boundary scrolling for scrollable pickers
+
+- For all expandable scrollable pickers/scroll containers (including Monet color picker, terminal/keyboard colors, etc.), once the inner list is scrolled to the top or bottom, further scrolling must not drag the outer page to scroll.
+
+#### Item 3 · Floating window
+
+- When opening a floating window, bind only to the container/terminal session currently running; other containers cannot be opened or switched to.
+- The floating window can be resized from all four sides, but add upper and lower size limits so it cannot grow without bound.
+- Shrink the terminal font size inside the floating window further.
+- The bottom "quick command input" and "send" area takes too much space; shrink it.
+- Shrink the fixed buttons at the top as well.
+- Move the top "close" button to the far left.
+- Add a "fullscreen" button at the top; tapping it returns to the fullscreen terminal style.
+- Only while dragging, when the floating window touches the leftmost or rightmost screen edge and stays there for 3 seconds, does it collapse into the side floating area; touching the edge without dragging does not trigger it.
+- After collapsing, a single tap expands it; no extra action needed.
+- When multiple floating windows are running: tap once to expand the first, tap again to switch to the second, tap again to switch to the third … after the last one (or when there is no next), tap again to return to the first; only the current floating window is ever expanded and the rest stay collapsed.
+
+#### Item 4 · Terminal layout, toolbar, keyboard bar and crash fixes
+
+- In landscape, the top info bar and the bottom toolbar can coexist.
+- In landscape default (non-floating) mode, shrink the bottom toolbar as a whole a little, with its left and right edges aligned with the top info bar.
+- However, the 7 toolbar buttons must not shrink with it and must keep their original size; refer to the good-looking style in floating mode.
+- In landscape, the top info bar is expanded by default; when expanded its height extends to almost touch the bottom toolbar, with left and right edges aligned with the toolbar.
+- Change the terminal live log to display according to available height: show as many lines as fit.
+- The simulated computer keyboard matches the toolbar's overall size, equal in both length and width.
+- Switch between toolbar and computer keyboard seamlessly/continuously: tapping the keyboard shows it in the same place at the same size, with no size or position jump.
+- No longer require the computer keyboard keys to be equal width and height squares; they may be taller, so the whole keyboard scales to match the toolbar scale and the overall length and width end up equal.
+- In portrait mode, the expanded info bar's height aligns with the top line of the original toolbar.
+- When the info bar is collapsed, the toolbar should automatically open instead of hiding.
+- In both portrait and landscape, when the toolbar (or the toolbar switched to computer keyboard mode) is in floating state, the bottom area is expanded by default; expanding/collapsing must not affect the toolbar above or the computer keyboard mode switch area.
+- Fix the crash when tapping to expand the bottom toolbar in portrait mode.
+- Fix the crash in portrait mode when repeatedly expanding/collapsing the toolbar or switching to the keyboard bar; reproduction paths include but are not limited to: exiting the terminal and re-entering at will, switching landscape/portrait at will, tapping the keyboard-bar/toolbar switch button at will, expanding or collapsing the info bar; at the last step, a single tap on the info bar expand/collapse crashes immediately. Focus on investigating the layout and state update logic of info bar expand/collapse.
+- Terminology unification:
+  - Info bar: the bar showing running state that can be expanded/collapsed.
+  - Toolbar: the bottom bar showing tool buttons, settings, hide, etc.; no longer called "keyboard bar".
+  - After the toolbar switches to simulated computer keyboard mode, it may be called "keyboard bar".
+
+#### Item 5 · App market
+
+- Build an app market on the "Apps" page, offering a good number of apps by default and automatically matching installable apps across most distros/versions.
+- Add "silent install": tapping reads the package and installs it in the background, not necessarily via terminal commands (exact mechanism to be confirmed later).
+- Initially prioritize terminal-only software: compilers, terminal games, small tools, etc.; the GUI is not usable yet.
+- If software with a GUI is listed, it must be clearly marked "No GUI in this version; cannot run".
+
+#### Item 6 · Unify secondary-page back buttons and title bars
+
+- Unify the back button on all secondary pages to the "<" less-than style used in Settings.
+- Fix the misalignment of the "<" back button on secondary pages (Appearance, Terminal & Keyboard in Settings, etc.).
+- Unify the centering and font weight of the title bar on all secondary pages.
+- The back button when returning from the terminal to the main page is also unified to the same "<" style, aligned, with a consistent title bar weight.
+
+#### Item 7 · Appearance card and color picker screens
+
+- Remove "Solid color mode" from the appearance card.
+- Remove "Frost" from the appearance card.
+- Keep only the "Opacity" setting.
+- On all color picker screens, the "Cancel" and "Use this color" buttons currently require scrolling to see; change this to:
+  - Remove these two buttons and save the current color automatically when tapping outside the screen; or
+  - Put the buttons in a prominent position and scale the UI so they stay within the card and are directly tappable.
+- Handle large system font sizes on phones with dedicated adaptation.
+
+#### Item 8 · Terminal style and history
+
+- The terminal's existing 4 rows of color schemes/presets can be removed or freely added/removed.
+- Add "Restore default", which resets to the default style when tapped.
+- Add a few more Monet-style color schemes to terminal presets, bringing the total to around 10.
+- Terminal history export supports choosing which container's terminal history to export.
+- After a container restarts, previous history appears gone but can still be recalled with the up key; add a "two-finger swipe down on the terminal" gesture to recover the previous session's history.
+
+#### Item 9 · Home page container info unified to two lines
+
+- On the home page, each container's info line (such as "Fedora · 45 · DNF · 788 M" — system/version/package manager/size) is unified to two lines, avoiding Deepin being forced to wrap while others stay on one line.
+
+#### Item 10 · Responsive navigation bar
+
+- Only on phones in landscape does the home page move the navigation bar to the left side.
+- Tablets, foldables and large-screen devices keep the bottom navigation bar even in landscape.
+- The left navigation bar for phone landscape continues to use the liquid glass library, but without the slider/swipe indicator animation; keep only the selected state.
+
+#### Item 11 · Terminal enter/exit animation
+
+- When tapping a container to enter the terminal, the container card/border smoothly animates scaling up to fullscreen (like a phone app open animation).
+- When exiting the terminal, it reverses and shrinks back to the original position.
+- Optimize the animation with more pronounced non-linear easing, more continuous and graceful, and slightly slower than the current one.
 
 ### DroidLinux 0.1.2 Update Notes
 
