@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 /** 全局设置（0.0.9）。 */
 data class AppSettings(
     // ---------- 外观 ----------
-    val themeMode: Int = 0,                    // 0 跟随系统 / 1 浅色 / 2 深色
+    val themeMode: Int = 2,                    // 0 跟随系统 / 1 浅色 / 2 深色（0.3.1 默认深色）
     val themeId: Int = 0,                      // 0 主题一 / 1 主题二 / 2 自定义
     val theme1Dark: Int = 0xFF9CC48A.toInt(),
     val theme1Light: Int = 0xFFE0457B.toInt(),
@@ -38,13 +38,13 @@ data class AppSettings(
     val bgWallpaper: String = "official:2",
     val bgWallpaperDim: Float = 0.35f,          // 0.3.0 起废弃，仅保留备份兼容
     val bgWallpaperBlur: Int = 11,
-    val bgWallpaperAlpha: Float = 1f,
-    val bgWallpaperSat: Float = 1f,             // 0.3.0 壁纸饱和度 0..2 (0..200%%)
+    val bgWallpaperAlpha: Float = 0.48f,
+    val bgWallpaperSat: Float = 2f,             // 0.3.1 默认 200%% 饱和度
     val showFps: Boolean = false,
 
     // ---------- 卡片外观 ----------
     val pureColorMode: Boolean = true,         // 纯色模式：关闭透明和磨砂计算
-    val cardAlpha: Float = 0.48f,              // 0.3.0 默认 48%%
+    val cardAlpha: Float = 1f,                 // 0.3.1 默认 100%% 纯色
     val cardBlur: Float = 0f,                  // 默认不磨砂
     val cardFollowTheme: Boolean = true,
     val cardColor: Int = 0,
@@ -120,6 +120,21 @@ object Settings {
             val oldAlpha = prefs.getFloat("cardAlpha", 1f)
             if (!prefs.contains("cardAlpha") || kotlin.math.abs(oldAlpha - 1f) < 0.01f) ed.putFloat("cardAlpha", d.cardAlpha)
             ed.putBoolean("v300Migrated", true).apply()
+        }
+        // 0.3.1：默认外观改为深色 + 黑银液态壁纸（饱和 200%% / 模糊 11 / 透明 48%%）+ 卡片 100%% 纯色
+        val migrated301 = prefs.getBoolean("v301Migrated", false)
+        if (!migrated301) {
+            prefs.edit()
+                .putInt("themeMode", 2)
+                .putString("bgWallpaper", "official:2")
+                .putInt("bgMode", 3)
+                .putFloat("bgWallpaperSat", 2f)
+                .putInt("bgWallpaperBlur", 11)
+                .putFloat("bgWallpaperAlpha", 0.48f)
+                .putFloat("cardAlpha", 1f)
+                .putBoolean("pureColorMode", true)
+                .putBoolean("v301Migrated", true)
+                .apply()
         }
         val migrated8 = prefs.getBoolean("v008Migrated", false)
         val rawAlpha = prefs.getFloat("cardAlpha", d.cardAlpha)

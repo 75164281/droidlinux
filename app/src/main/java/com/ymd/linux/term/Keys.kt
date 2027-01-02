@@ -383,7 +383,8 @@ private val KEY_CTRL = k("Ctrl", kind = KeyKind.CTRL, slots = 1.5f)
 private val KEY_ALT = k("Alt", kind = KeyKind.ALT, slots = 1.5f)
 private val KEY_SYMLAYER = k("符号", send = "__SYM__", slots = 1.5f)
 private val KEY_ABCLAYER = k("ABC", send = "__SYM__", slots = 1.5f)
-private val KEY_SPACE = k("空格", send = " ", slots = 7.5f)
+private val KEY_SPACE = k("空格", send = " ", slots = 6.0f)
+private val KEY_BAR = k("▤", send = "__BAR__", slots = 1.5f)
 private val KEY_UP = k("↑", send = "\u001b[A", slots = 1f)
 private val KEY_LEFT = k("←", send = "\u001b[D", slots = 1f)
 private val KEY_DOWN = k("↓", send = "\u001b[B", slots = 1f)
@@ -419,7 +420,7 @@ private val WIN_ABC_ROWS: List<List<KeyDef>> = listOf(
         KEY_NONE, KEY_UP, KEY_NONE
     ),
     rowOf(
-        KEY_CTRL, KEY_ALT, KEY_SYMLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT
+        KEY_CTRL, KEY_ALT, KEY_SYMLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_BAR
     )
 )
 
@@ -444,7 +445,7 @@ private val WIN_SYM_ROWS: List<List<KeyDef>> = listOf(
         KEY_NONE, KEY_UP, KEY_NONE
     ),
     rowOf(
-        KEY_CTRL, KEY_ALT, KEY_ABCLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT
+        KEY_CTRL, KEY_ALT, KEY_ABCLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_BAR
     )
 )
 
@@ -460,7 +461,6 @@ fun VirtualKeyboard(
 ) {
     val colors = LocalDroid.current
     val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
     var ctrl by remember { mutableStateOf(false) }
     var alt by remember { mutableStateOf(false) }
     var shift by remember { mutableStateOf(false) }
@@ -470,9 +470,8 @@ fun VirtualKeyboard(
     val rows = if (layer == 0) WIN_ABC_ROWS else WIN_SYM_ROWS
     val cols = 15f
     val gapRatio = 0.16f
-    // 只有大屏（>=600dp）或悬浮模式使用宽高一致的正方形键帽；
-    // 小屏设备无论竖屏/横屏都用横向更长一点的键帽（高度 < 宽度），避免按键过高占空间
-    val squareKeys = floating || configuration.screenWidthDp >= 600
+    // 0.3.1：悬浮与非悬浮统一按悬浮样式排布（正方形键帽比例 + 铺满容器高度）
+    val squareKeys = true
     val keyAspect = if (squareKeys) 1.0f else 0.74f
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -496,6 +495,7 @@ fun VirtualKeyboard(
                     when {
                         key.send == EMPTY -> {}
                         key.send == "__SHIFT__" -> add("Shift", slots)
+                        key.send == "__BAR__" -> add("▤", slots)
                         key.send == "__CAPS__" -> add("Caps", slots)
                         key.send == "__SYM__" -> {
                             add("符号", slots); add("ABC", slots)
@@ -523,66 +523,18 @@ fun VirtualKeyboard(
             capSp = if (squareKeys) 13.5f else 12.5f
         )
 
-        // 0.2.1 修复：只有调用方明确要求填满固定容器（横屏固定面板 / 悬浮面板）才拉伸行高；
-        // 竖屏固定键盘位于普通 Column，maxHeight 是整屏剩余高度，不能被当成固定高度。
+        // 0.3.1 第 4 条：不再保留 24dp 顶栏，去掉按键高度上盖，5 行键均分容器高度填满
         val boundedH = fillHeight && constraints.hasBoundedHeight && constraints.maxHeight in 1..100000
         val outerPadPx = with(density) { 8.dp.toPx() }
-        val headerHeightPx = if (!floating) with(density) { 24.dp.toPx() } else 0f
-        val rowGapCount = (rows.size - 1) + (if (!floating) 1 else 0)
-        // 0.2.0：有固定高度时，电脑键盘按键自动拉高（不要求正方形），把整个容器高度填满，
-        // 从而与工具栏容器长宽完全一致；切换时在同一位置以同样大小淡入淡出。
         val boundedKeyHeightPx = if (boundedH) {
-            val avail = constraints.maxHeight - outerPadPx - headerHeightPx - gapPx * rowGapCount
-            (avail / rows.size).coerceIn(
-                with(density) { 12.dp.toPx() },
-                maxOf(with(density) { 12.dp.toPx() }, cellPx * 1.15f)
-            )
+            val avail = constraints.maxHeight - outerPadPx - gapPx * (rows.size - 1)
+            maxOf(with(density) { 12.dp.toPx() }, avail / rows.size)
         } else -1f
         val keyHeightDpFinal = if (boundedKeyHeightPx > 0f) with(density) { boundedKeyHeightPx.toDp() } else keyHeightDp
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(gapDp)
         ) {
-            if (!floating) {
-                Row(
-                    Modifier.fillMaxWidth().height(with(density) { headerHeightPx.toDp() }),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DText(
-                        if (floating) "电脑键盘 · 悬浮" else "电脑键盘",
-                        size = 12.sp,
-                        color = colors.textDim,
-                        weight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (floating && onFloatToggle != null) {
-                        val chipShape = squircle(9.dp)
-                        Box(
-                            Modifier
-                                .clip(chipShape)
-                                .background(DroidPalette.desaturate(colors.primary, 0.4f).copy(alpha = 0.18f))
-                                .then(if (stroke) Modifier.border(1.dp, colors.outline, chipShape) else Modifier)
-                                .clickable(onClick = onFloatToggle)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            DText("悬浮●", size = 11.5.sp, color = colors.text, weight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    val chipShape = squircle(9.dp)
-                    Box(
-                        Modifier
-                            .clip(chipShape)
-                            .then(if (stroke) Modifier.border(1.dp, colors.outline, chipShape) else Modifier)
-                            .clickable(onClick = onBack)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        DText("返回工具栏", size = 11.5.sp, color = colors.text.copy(alpha = 0.86f), weight = FontWeight.SemiBold)
-                    }
-                }
-
-            }
-
             rows.forEach { row ->
                 Row(
                     Modifier.fillMaxWidth().height(keyHeightDpFinal),
@@ -618,6 +570,7 @@ fun VirtualKeyboard(
                             radius = keyRadius,
                             onClick = {
                                 when {
+                                    key.send == "__BAR__" -> onBack()
                                     key.kind == KeyKind.CTRL -> ctrl = !ctrl
                                     key.kind == KeyKind.ALT -> alt = !alt
                                     isShift -> shift = !shift

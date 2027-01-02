@@ -92,11 +92,13 @@ fun SoftwareScreen(
 
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-            DPageHeader("软件市场", "纯终端软件 · 按容器自动匹配 · 后台静默安装")
+            Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
+                DPageHeader("软件市场", "纯终端软件 · 按容器自动匹配 · 后台静默安装")
+            }
             if (runningContainers.isNotEmpty()) {
-                DText("安装到哪个运行中的容器", size = 11.5.sp, color = colors.textDim, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                DText("安装到哪个运行中的容器", size = 11.5.sp, color = colors.textDim, weight = FontWeight.SemiBold, modifier = Modifier.staggerItem(1, rise = 16.dp).padding(start = 4.dp, bottom = 4.dp))
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+                    Modifier.fillMaxWidth().staggerItem(1, rise = 18.dp).horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for (c in runningContainers) {
@@ -109,7 +111,7 @@ fun SoftwareScreen(
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 4.dp),
+                    Modifier.fillMaxWidth().staggerItem(2, rise = 18.dp).horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     for (cat in categories) {
@@ -119,7 +121,7 @@ fun SoftwareScreen(
             }
         }
         if (runningContainers.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().staggerItem(3, rise = 22.dp), contentAlignment = Alignment.Center) {
                 DEmptyState(
                     icon = Icons.Rounded.Apps,
                     title = if (containers.isEmpty()) "还没有容器" else "没有正在运行的容器",
@@ -137,9 +139,11 @@ fun SoftwareScreen(
                     val r = shown[i]
                     val c = cur
                     val task = c?.let { SilentInstaller.taskFor(it.id, r.id) }
-                    SoftwareCard(recipe = r, container = c, task = task, onInstall = {
-                        if (c != null) SilentInstaller.install(ctx, c, r)
-                    }, onDismiss = { task?.let { SilentInstaller.dismiss(it.key) } })
+                    Box(Modifier.fillMaxWidth().staggerItem(3 + i, rise = 24.dp)) {
+                        SoftwareCard(recipe = r, container = c, task = task, onInstall = {
+                            if (c != null) SilentInstaller.install(ctx, c, r)
+                        }, onDismiss = { task?.let { SilentInstaller.dismiss(it.key) } })
+                    }
                 }
                 item { Spacer(Modifier.height(bottomPadding)) }
             }

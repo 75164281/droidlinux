@@ -25,7 +25,7 @@ object ThemeFile {
         root.put("schema", SCHEMA)
         root.put("minReader", 1)
         root.put("app", "DroidLinux")
-        root.put("appVersion", "0.3.0")
+        root.put("appVersion", "0.3.1")
 
         val themes = JSONObject()
         themes.put("theme1", slot(s.theme1Dark, s.theme1Light, s.theme1SecDark, s.theme1SecLight, "主题一"))

@@ -5,6 +5,9 @@ import android.os.Build
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -115,18 +118,16 @@ fun SettingsScreen(
     Box(modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = page,
+            // 0.3.1：设置页切换也不整页横滑，交给页面内组件依次浮上来
             transitionSpec = {
-                val forward = targetState != "root"
-                if (forward) {
-                    (slideInHorizontally(Motion.spatial()) { it / 3 } + fadeIn()) togetherWith
-                        (slideOutHorizontally(Motion.spatial()) { -it / 4 } + fadeOut())
-                } else {
-                    (slideInHorizontally(Motion.spatial()) { -it / 3 } + fadeIn()) togetherWith
-                        (slideOutHorizontally(Motion.spatial()) { it / 4 } + fadeOut())
-                }
+                ContentTransform(
+                    targetContentEnter = EnterTransition.None,
+                    initialContentExit = fadeOut(tween(120))
+                )
             },
             label = "settingsPage"
         ) { p ->
+            StaggerHost(key = "settings-$p", enabled = true, itemCount = 20, stepMs = 55, itemMs = 420) {
             when (p) {
                 "appearance" -> AppearancePage(bottomPadding) { page = "root" }
                 "keybar" -> TerminalPage(bottomPadding) { page = "root" }
@@ -140,6 +141,7 @@ fun SettingsScreen(
                 "about" -> AboutPage(bottomPadding) { page = "root" }
                 else -> SettingsRoot(bottomPadding) { page = it }
             }
+            }
         }
     }
 }
@@ -147,31 +149,39 @@ fun SettingsScreen(
 @Composable
 private fun SettingsRoot(bottomPadding: Dp, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-        DPageHeader("设置", "外观、终端、存储与应用信息")
+        Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
+            DPageHeader("设置", "外观、终端、存储与应用信息")
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
+                Box(Modifier.fillMaxWidth().staggerItem(1, rise = 24.dp)) {
                 DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(4.dp)) {
                     NavRow(Icons.Rounded.Palette, "外观") { onOpen("appearance") }
                     NavRow(Icons.Rounded.Terminal, "终端与键盘") { onOpen("terminal") }
                     NavRow(Icons.Rounded.Download, "下载设置") { onOpen("download") }
                 }
+                }
             }
             item {
+                Box(Modifier.fillMaxWidth().staggerItem(2, rise = 24.dp)) {
                 DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(4.dp)) {
                     NavRow(Icons.Rounded.Storage, "存储") { onOpen("storage") }
                     NavRow(Icons.Rounded.Backup, "备份与恢复") { onOpen("backup") }
                 }
+                }
             }
             item {
+                Box(Modifier.fillMaxWidth().staggerItem(3, rise = 24.dp)) {
                 DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(4.dp)) {
                     NavRow(Icons.Rounded.Wifi, "ADB Shell") { onOpen("adbshell") }
                     NavRow(Icons.Rounded.Build, "高级") { onOpen("advanced") }
                     NavRow(Icons.Rounded.BugReport, "诊断日志") { onOpen("logs") }
                     NavRow(Icons.Rounded.Info, "关于") { onOpen("about") }
+                }
                 }
             }
             item { Spacer(Modifier.height(bottomPadding)) }
@@ -254,10 +264,13 @@ private fun SubPage(
     content: @Composable () -> Unit
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackHeader(title, subtitle, onBack)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
+            BackHeader(title, subtitle, onBack)
+        }
+        StaggeredColumn(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
+            spacing = 12.dp,
+            startIndex = 1
         ) {
             content()
             Spacer(Modifier.height(bottomPadding + 12.dp))
@@ -1086,7 +1099,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.3.0 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.3.1 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
@@ -1351,9 +1364,11 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
     }
     val shape = squircle(24.dp)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackHeader("诊断日志", "按会话保存 · 可选择性导出、清空与回看", onBack)
+        Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
+            BackHeader("诊断日志", "按会话保存 · 可选择性导出、清空与回看", onBack)
+        }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().staggerItem(1, rise = 16.dp).padding(horizontal = 18.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1387,6 +1402,7 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .staggerItem(2, rise = 20.dp)
                 .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)
                 .clip(shape)
                 .background(colors.surface)
@@ -1396,7 +1412,7 @@ private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
             DLogsPanel(Modifier.fillMaxSize(), entries = shown)
         }
         // 底部收纳抽屉：历史日志（与终端配色 / 系统信息抽屉同款样式）
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = bottomPadding + 8.dp)) {
+        Column(Modifier.fillMaxWidth().staggerItem(3, rise = 22.dp).padding(start = 14.dp, end = 14.dp, bottom = bottomPadding + 8.dp)) {
             DCard(
                 onClick = { showHistory = !showHistory },
                 modifier = Modifier.fillMaxWidth(),

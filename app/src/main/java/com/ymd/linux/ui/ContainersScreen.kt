@@ -1,6 +1,11 @@
 package com.ymd.linux.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +51,7 @@ import com.ymd.linux.ui.theme.Motion
 import com.ymd.linux.ui.theme.LocalDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -63,7 +69,9 @@ fun ContainersScreen(
     modifier: Modifier = Modifier,
     running: Map<String, TerminalSession> = emptyMap(),
     onStop: (Container) -> Unit = {},
-    onFloat: (Container) -> Unit = {}
+    onFloat: (Container) -> Unit = {},
+    onStart: (Container) -> Unit = {},
+    logoLanded: Boolean = false
 ) {
     val colors = LocalDroid.current
     var containers by remember { mutableStateOf<List<Container>>(emptyList()) }
@@ -91,10 +99,38 @@ fun ContainersScreen(
         sizes.putAll(map)
     }
 
+    val compactHeader = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val titleIndex = if (logoLanded) 0 else 1
+    val subIndex = titleIndex + 1
+    val contentIndex = subIndex + 1
     Box(modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-            // 与下载、设置页使用同一套标题栏间距（顶部 8 / 底部 8，右侧给 FPS 留位置）
-            DPageHeader("DroidLinux", "随身 Linux 容器", logo = true)
+            // 0.3.1：标题栏拆开做进入动画 —— 开屏飞来的徽标保持静止，标题 / 介绍 / 卡片依次浮上来
+            val colorsHeader = colors
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = if (compactHeader) 78.dp else 136.dp)
+                    .padding(start = 4.dp, end = 76.dp, top = if (compactHeader) 14.dp else 56.dp, bottom = 4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TerminalGlyphBadge(
+                        size = 28.dp,
+                        modifier = if (logoLanded) Modifier else Modifier.staggerItem(0, rise = 18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    DText(
+                        "DroidLinux", size = 30.sp, weight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = Modifier.staggerItem(titleIndex, rise = 22.dp)
+                    )
+                }
+                Spacer(Modifier.height(if (compactHeader) 2.dp else 4.dp))
+                Box(Modifier.height(if (compactHeader) 20.dp else 36.dp)) {
+                    DText(
+                        "随身 Linux 容器", size = 12.5.sp, color = colorsHeader.textDim,
+                        maxLines = if (compactHeader) 1 else 2, lineHeight = 17.sp,
+                        modifier = Modifier.staggerItem(subIndex, rise = 18.dp)
+                    )
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -103,25 +139,30 @@ fun ContainersScreen(
             ) {
             if (containers.isEmpty()) {
                 item {
-                    DEmptyState(
-                        icon = Icons.Rounded.Terminal,
-                        title = "还没有容器",
-                        desc = "去「下载」挑一个 Linux 发行版，下载解压后就能在这里看到它。",
-                        action = { DButton("去下载系统", onGoDistros) }
-                    )
+                    Box(Modifier.fillMaxWidth().staggerItem(contentIndex, rise = 22.dp)) {
+                        DEmptyState(
+                            icon = Icons.Rounded.Terminal,
+                            title = "还没有容器",
+                            desc = "去「下载」挑一个 Linux 发行版，下载解压后就能在这里看到它。",
+                            action = { DButton("去下载系统", onGoDistros) }
+                        )
+                    }
                 }
             } else {
-                items(containers, key = { it.id }) { c ->
+                itemsIndexed(containers, key = { _, c -> c.id }) { index, c ->
                     val rs = running[c.id]?.takeIf { it.state == TerminalSession.State.RUNNING || it.state == TerminalSession.State.STARTING }
-                    ContainerCard(
-                        c = c,
-                        sizeBytes = sizes[c.id] ?: -1L,
-                        session = rs,
-                        onOpen = { onOpen(c, false) },
-                        onStop = { onStop(c) },
-                        onFloat = { onFloat(c) },
-                        onMenu = { menuTarget = c }
-                    )
+                    Box(Modifier.fillMaxWidth().staggerItem(contentIndex + index, rise = 24.dp)) {
+                        ContainerCard(
+                            c = c,
+                            sizeBytes = sizes[c.id] ?: -1L,
+                            session = rs,
+                            onStart = { onStart(c) },
+                            onOpen = { onOpen(c, false) },
+                            onStop = { onStop(c) },
+                            onFloat = { onFloat(c) },
+                            onMenu = { menuTarget = c }
+                        )
+                    }
                 }
             }
                 item { Spacer(Modifier.height(4.dp)) }
@@ -135,6 +176,7 @@ fun ContainersScreen(
             height = 42.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .staggerItem(contentIndex + containers.size + 1, rise = 22.dp)
                 .padding(bottom = bottomPadding + 2.dp)
         )
     }
@@ -206,6 +248,7 @@ private fun ContainerCard(
     c: Container,
     sizeBytes: Long,
     session: TerminalSession?,
+    onStart: () -> Unit,
     onOpen: () -> Unit,
     onStop: () -> Unit,
     onFloat: () -> Unit,
@@ -227,21 +270,43 @@ private fun ContainerCard(
     val density = LocalDensity.current
     val cardTint = cardGlassTint().copy(alpha = 1f)
     var cardRect by remember { mutableStateOf<Rect?>(null) }
+    var opening by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun captureZoom() {
+        cardRect?.let { r ->
+            EnterZoom.remember(
+                rect = r,
+                radiusPx = with(density) { 24.dp.toPx() },
+                cardColor = cardTint,
+                borderColor = colors.primary.copy(alpha = 0.62f)
+            )
+        }
+    }
     DCard(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { cardRect = it.boundsInWindow() }
-            .animateContentSize(Motion.spatial()),
+            // 0.3.1：卡片展开/收起改为快速缓动，无弹簧回弹
+            .animateContentSize(tween(220, easing = FastOutSlowInEasing)),
         onClick = {
-            cardRect?.let { r ->
-                EnterZoom.remember(
-                    rect = r,
-                    radiusPx = with(density) { 24.dp.toPx() },
-                    cardColor = cardTint,
-                    borderColor = colors.primary.copy(alpha = 0.62f)
-                )
+            if (!opening) {
+                opening = true
+                if (running) {
+                    captureZoom()
+                    onOpen()
+                    opening = false
+                } else {
+                    // 0.3.1 第 2 条：先让卡片快速展开露出内存 / CPU / 悬浮窗等信息，
+                    // 展开完成后再捕获新的卡片矩形，开始「切终端底色 → 缓缓放大」转场
+                    onStart()
+                    scope.launch {
+                        delay(235)
+                        captureZoom()
+                        onOpen()
+                        opening = false
+                    }
+                }
             }
-            onOpen()
         },
         contentPadding = PaddingValues(start = 14.dp, top = if (running) 14.dp else 12.dp, bottom = if (running) 14.dp else 12.dp, end = 4.dp)
     ) {

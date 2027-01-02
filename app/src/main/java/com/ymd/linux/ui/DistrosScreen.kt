@@ -199,8 +199,10 @@ fun DistrosScreen(
             bottomPadding = bottomPadding
         )
     } else {
+        // 0.3.1：主列表（含从详情返回时）组件依次浮上来
+        StaggerHost(key = "distro-list", enabled = true, itemCount = 14, stepMs = 55, itemMs = 420) {
         Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-            Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
                 DPageHeader("下载系统", "全部 ${direct.size} 个可用系统实时读取版本，展开即可选择版本")
                 DIconButton(
                     icon = Icons.Rounded.Settings,
@@ -219,24 +221,30 @@ fun DistrosScreen(
                     val d = direct[i]
                     val vs = versions[d.id] ?: emptyList()
                     val latest = vs.firstOrNull()
-                    DistroCard(
-                        d = d,
-                        versions = vs,
-                        selected = selected[d.id],
-                        latest = latest,
-                        loading = loading[d.id] == true,
-                        resolving = resolving[d.id] == true,
-                        task = taskOf(d),
-                        onSelect = { selected[d.id] = it },
-                        onInstall = { opt -> install(d, opt ?: selected[d.id] ?: latest) },
-                        onOpenDetail = { detail = d },
-                        onOpen = { taskOf(d)?.let { onOpenTerminal(it.container) } },
-                        onDismiss = { taskOf(d)?.let { InstallManager.dismiss(ctx, it) } }
-                    )
+                    Box(Modifier.fillMaxWidth().staggerItem(1 + i, rise = 24.dp)) {
+                        DistroCard(
+                            d = d,
+                            versions = vs,
+                            selected = selected[d.id],
+                            latest = latest,
+                            loading = loading[d.id] == true,
+                            resolving = resolving[d.id] == true,
+                            task = taskOf(d),
+                            onSelect = { selected[d.id] = it },
+                            onInstall = { opt -> install(d, opt ?: selected[d.id] ?: latest) },
+                            onOpenDetail = { detail = d },
+                            onOpen = { taskOf(d)?.let { onOpenTerminal(it.container) } },
+                            onDismiss = { taskOf(d)?.let { InstallManager.dismiss(ctx, it) } }
+                        )
+                    }
                 }
-                item { DSectionTitle("自定义安装") }
                 item {
-                    DCard(onClick = { showCustom = true }, modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().staggerItem(1 + direct.size, rise = 18.dp)) {
+                        DSectionTitle("自定义安装")
+                    }
+                }
+                item {
+                    DCard(onClick = { showCustom = true }, modifier = Modifier.fillMaxWidth().staggerItem(2 + direct.size, rise = 24.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier.size(42.dp).clip(squircle(14.dp)).background(colors.primary.copy(alpha = 0.14f)),
@@ -251,7 +259,7 @@ fun DistrosScreen(
                     }
                 }
                 item {
-                    DCard(onClick = { localPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    DCard(onClick = { localPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().staggerItem(3 + direct.size, rise = 24.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier.size(42.dp).clip(squircle(14.dp)).background(colors.primary.copy(alpha = 0.14f)),
@@ -267,7 +275,7 @@ fun DistrosScreen(
                 }
                 items(customTasks.size, key = { "custom-" + customTasks[it].container.id }) { i ->
                     val t = customTasks[i]
-                    DCard(modifier = Modifier.fillMaxWidth()) {
+                    DCard(modifier = Modifier.fillMaxWidth().staggerItem(4 + direct.size + i, rise = 22.dp)) {
                         DText(t.distro.name, size = 15.sp, weight = FontWeight.Bold, maxLines = 1)
                         Spacer(Modifier.height(6.dp))
                         TaskProgress(t, onOpen = { onOpenTerminal(t.container) }, onDismiss = { InstallManager.dismiss(ctx, t) })
@@ -275,6 +283,7 @@ fun DistrosScreen(
                 }
                 item { Spacer(Modifier.height(bottomPadding)) }
             }
+        }
         }
     }
 
@@ -484,17 +493,21 @@ private fun DistroDetailPage(
     val chosen = selected ?: latest
     val isLatest = chosen != null && latest != null && chosen.label == latest.label && chosen.url == latest.url
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    StaggerHost(key = "distro-detail-${d.id}", enabled = true, itemCount = 12, stepMs = 55, itemMs = 420) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // 0.2.0：二级页面统一使用与设置页相同的 BackHeader（同一个「<」、同一个标题中心/粗细/对齐）
-        BackHeader(
-            title = d.name,
-            subtitle = d.desc,
-            onBack = onBack,
-            leading = { DistroLogoBadge(d.id, size = if (compact) 34.dp else 38.dp) }
-        )
-        Column(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Box(Modifier.fillMaxWidth().staggerItem(0, rise = 18.dp)) {
+            BackHeader(
+                title = d.name,
+                subtitle = d.desc,
+                onBack = onBack,
+                leading = { DistroLogoBadge(d.id, size = if (compact) 34.dp else 38.dp) }
+            )
+        }
+        StaggeredColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp).verticalScroll(rememberScrollState()),
+            spacing = 10.dp,
+            startIndex = 1
         ) {
             DCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -597,11 +610,12 @@ private fun DistroDetailPage(
                 }
             },
             icon = Icons.Rounded.Download,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().staggerItem(9, rise = 18.dp),
             height = 48.dp,
             enabled = task?.running != true && (customUrl.isNotBlank() || chosen != null)
         )
         Spacer(Modifier.height(8.dp))
+    }
     }
 }
 

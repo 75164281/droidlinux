@@ -2,6 +2,11 @@ package com.ymd.linux.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -148,12 +153,10 @@ fun DroidRoot() {
                 return running + rest
             }
 
-            fun openContainer(c: Container, chroot: Boolean) {
+            /** 0.3.1：先只把容器跑起来（主页卡片随之展开显示内存/CPU/悬浮窗），不立刻进入全屏转场 */
+            fun startContainer(c: Container, chroot: Boolean = false): TerminalSession {
                 val existing = sessions.firstOrNull { it.container.id == c.id && it.state != TerminalSession.State.EXITED }
-                if (existing != null) {
-                    activeSession = existing
-                    return
-                }
+                if (existing != null) return existing
                 sessions.removeAll { it.container.id == c.id }
                 val s = TerminalSession(
                     ctx = ctx.applicationContext,
@@ -163,6 +166,16 @@ fun DroidRoot() {
                 )
                 s.startAsync()
                 sessions.add(s)
+                return s
+            }
+
+            fun openContainer(c: Container, chroot: Boolean) {
+                val existing = sessions.firstOrNull { it.container.id == c.id && it.state != TerminalSession.State.EXITED }
+                if (existing != null) {
+                    activeSession = existing
+                    return
+                }
+                val s = startContainer(c, chroot)
                 activeSession = s
             }
 
@@ -215,6 +228,16 @@ fun DroidRoot() {
                 TerminalPalettes.resolve(settings, colors).bg
             }
             val zoomProgress = remember { Animatable(0f) }
+            // 0.3.1 开屏：大 Logo 落位后主页面组件才依次浮上来
+            var showSplash by remember { mutableStateOf(true) }
+            var homeReady by remember { mutableStateOf(false) }
+            var splashLanded by remember { mutableStateOf(false) }
+            LaunchedEffect(homeReady) {
+                if (homeReady) {
+                    delay(1250)
+                    splashLanded = false
+                }
+            }
 
             CompositionLocalProvider(LocalBackdrop provides bgBackdrop) {
                 Box(Modifier.fillMaxSize()) {
@@ -238,37 +261,54 @@ fun DroidRoot() {
                         ) {
                             AnimatedContent(
                                 targetState = tabIndex.coerceIn(0, DockTab.entries.size - 1),
-                                transitionSpec = { Motion.pageIn() },
+                                // 0.3.1：页面切换不再整页缩放淡入，交给页面内组件依次浮上来
+                                transitionSpec = {
+                                    ContentTransform(
+                                        targetContentEnter = EnterTransition.None,
+                                        initialContentExit = fadeOut(tween(130, easing = Motion.Emphasized))
+                                    )
+                                },
                                 label = "mainTab",
                                 modifier = Modifier.fillMaxSize()
                             ) { idx ->
-                                when (idx) {
-                                    DockTab.CONTAINERS.ordinal -> ContainersScreen(
-                                        onOpen = { c, chroot -> openContainer(c, chroot) },
-                                        onGoDistros = { tabIndex = DockTab.DISTROS.ordinal },
-                                        bottomPadding = contentBottom,
-                                        running = runningMap,
-                                        onStop = { c -> stopContainer(c) },
-                                        onFloat = { c -> toggleFloatingFor(c) }
-                                    )
-                                    DockTab.DESKTOP.ordinal -> DesktopScreen(bottomPadding = contentBottom)
-                                    DockTab.DISTROS.ordinal -> DistrosScreen(
-                                        onOpenTerminal = { c -> openContainer(c, false) },
-                                        bottomPadding = contentBottom,
-                                        onOpenDownloadSettings = {
-                                            settingsPageRequest = "download"
-                                            tabIndex = DockTab.SETTINGS.ordinal
-                                        }
-                                    )
-                                    DockTab.SOFTWARE.ordinal -> SoftwareScreen(
-                                        bottomPadding = contentBottom,
-                                        running = runningMap
-                                    )
-                                    else -> SettingsScreen(
-                                        bottomPadding = contentBottom,
-                                        requestedPage = settingsPageRequest,
-                                        onRequestConsumed = { settingsPageRequest = null }
-                                    )
+                                val isHome = idx == DockTab.CONTAINERS.ordinal
+                                StaggerHost(
+                                    key = if (isHome) "home-$homeReady" else "tab-$idx",
+                                    enabled = if (isHome) homeReady else true,
+                                    itemCount = 22,
+                                    stepMs = 55,
+                                    itemMs = 420
+                                ) {
+                                    when (idx) {
+                                        DockTab.CONTAINERS.ordinal -> ContainersScreen(
+                                            onOpen = { c, chroot -> openContainer(c, chroot) },
+                                            onGoDistros = { tabIndex = DockTab.DISTROS.ordinal },
+                                            bottomPadding = contentBottom,
+                                            running = runningMap,
+                                            onStop = { c -> stopContainer(c) },
+                                            onFloat = { c -> toggleFloatingFor(c) },
+                                            onStart = { c -> startContainer(c) },
+                                            logoLanded = splashLanded
+                                        )
+                                        DockTab.DESKTOP.ordinal -> DesktopScreen(bottomPadding = contentBottom)
+                                        DockTab.DISTROS.ordinal -> DistrosScreen(
+                                            onOpenTerminal = { c -> openContainer(c, false) },
+                                            bottomPadding = contentBottom,
+                                            onOpenDownloadSettings = {
+                                                settingsPageRequest = "download"
+                                                tabIndex = DockTab.SETTINGS.ordinal
+                                            }
+                                        )
+                                        DockTab.SOFTWARE.ordinal -> SoftwareScreen(
+                                            bottomPadding = contentBottom,
+                                            running = runningMap
+                                        )
+                                        else -> SettingsScreen(
+                                            bottomPadding = contentBottom,
+                                            requestedPage = settingsPageRequest,
+                                            onRequestConsumed = { settingsPageRequest = null }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -279,7 +319,8 @@ fun DroidRoot() {
                     // 退出时反向缩回卡片。转场期间这一层拦截全部触摸，底层主界面按钮不会被误触。
                     // 0.3.0 第 3 条：进入先快后慢（Emphasized decelerate），退出先慢后快（Emphasized accelerate），
                     // 时长在 0.2.x（460 / 340ms）基础上整体放慢，让扩散变色过程看得更清楚
-                    val exitEase = remember { Motion.EmphasizedAccelerate }
+                    // 0.3.1 第 2 条：关闭越到后面越慢、不回弹（值先快降后慢落，使用减速曲线）
+                    val exitEase = remember { Motion.EmphasizedDecelerate }
                     LaunchedEffect(cur) {
                         if (cur != null) {
                             if (zoomSession == null) {
@@ -290,12 +331,13 @@ fun DroidRoot() {
                                 zoomBorderColor = info?.borderColor ?: colors.primary.copy(alpha = 0.62f)
                                 zoomSession = cur
                                 zoomProgress.snapTo(0f)
-                                zoomProgress.animateTo(1f, tween(720, easing = Motion.EmphasizedDecelerate))
+                                // 内部按阶段处理：先切终端底色 → 再缓缓放大 → 内容浮现 → 信息栏 → 工具栏
+                                zoomProgress.animateTo(1f, tween(1250, easing = LinearEasing))
                             } else {
                                 // 已在终端内切换会话（双指横滑 / 返回后台再打开）：直接切换内容，不重播放大
                                 zoomSession = cur
                                 if (zoomProgress.value < 0.999f) {
-                                        zoomProgress.animateTo(1f, tween(380, easing = Motion.EmphasizedDecelerate))
+                                    zoomProgress.animateTo(1f, tween(420, easing = LinearEasing))
                                 }
                             }
                         } else if (zoomSession != null) {
@@ -329,27 +371,30 @@ fun DroidRoot() {
                                                 bottom = (r.bottom - rootWindowPos.y).coerceIn(0f, h)
                                             )
                                         } ?: Rect(w * 0.16f, h * 0.22f, w * 0.84f, h * 0.78f)
+                                        // 阶段 A（0~0.16）：矩形保持卡片大小，只把底色过渡到终端背景色
+                                        val colorRaw = (p / 0.16f).coerceIn(0f, 1f)
+                                        val colorT = colorRaw * colorRaw * (3f - 2f * colorRaw)
+                                        // 阶段 B（0.16~0.80）：先慢后快缓缓放大
+                                        val expandRaw = ((p - 0.16f) / 0.64f).coerceIn(0f, 1f)
+                                        val expand = Motion.EmphasizedAccelerate.transform(expandRaw)
                                         val rect = Rect(
-                                            base.left + (0f - base.left) * p,
-                                            base.top + (0f - base.top) * p,
-                                            base.right + (w - base.right) * p,
-                                            base.bottom + (h - base.bottom) * p
+                                            base.left + (0f - base.left) * expand,
+                                            base.top + (0f - base.top) * expand,
+                                            base.right + (w - base.right) * expand,
+                                            base.bottom + (h - base.bottom) * expand
                                         )
-                                        val corner = (zoomRadiusPx * (1f - p)).coerceAtLeast(0f)
+                                        val corner = (zoomRadiusPx * (1f - expand)).coerceAtLeast(0f)
                                         val path = Path().apply {
                                             addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
                                         }
-                                        // 0.2.3：卡片表面本身扩散 —— 底色从卡片色渐变到终端背景色
-                                        val smooth = p * p * (3f - 2f * p)
-                                        val surface = lerp(zoomCardColor, zoomTermBg, smooth)
+                                        val surface = lerp(zoomCardColor, zoomTermBg, colorT)
                                         drawPath(path, surface)
-                                        // 终端内容在扩散过程中逐渐显现
                                         clipPath(path) {
                                             this@drawWithContent.drawContent()
                                         }
                                         // 主题色描边线跟随边缘放大，铺满全屏时淡出消失
-                                        val borderAlpha = (1f - ((p - 0.72f) / 0.28f)).coerceIn(0f, 1f)
-                                        if (borderAlpha > 0.01f && p < 0.999f) {
+                                        val borderAlpha = (1f - ((expandRaw - 0.72f) / 0.28f)).coerceIn(0f, 1f)
+                                        if (borderAlpha > 0.01f && expandRaw < 0.999f) {
                                             drawPath(
                                                 path = path,
                                                 color = zoomBorderColor.copy(alpha = zoomBorderColor.alpha * borderAlpha),
@@ -361,11 +406,14 @@ fun DroidRoot() {
                                 Box(
                                     Modifier.fillMaxSize().graphicsLayer {
                                         val p = zoomProgress.value.coerceIn(0f, 1f)
-                                        val sp = 0.94f + 0.06f * p
+                                        val expandRaw = ((p - 0.16f) / 0.64f).coerceIn(0f, 1f)
+                                        val expand = Motion.EmphasizedAccelerate.transform(expandRaw)
+                                        val sp = 0.965f + 0.035f * expand
                                         scaleX = sp
                                         scaleY = sp
-                                        // 终端内容在卡片表面扩散的中段淡入，避免起始就看到被裁切的终端画面
-                                        alpha = ((p - 0.08f) / 0.5f).coerceIn(0f, 1f)
+                                        // 放大过程中（0.28~0.70）终端内容慢慢浮现，0.70 后完全显示
+                                        val ca = ((p - 0.28f) / 0.42f).coerceIn(0f, 1f)
+                                        alpha = ca * ca * (3f - 2f * ca)
                                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     }
                                 ) {
@@ -390,7 +438,8 @@ fun DroidRoot() {
                                                 val list = orderedSessions()
                                                 val i = list.indexOf(zs)
                                                 if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
-                                            }
+                                            },
+                                            enterProgress = { zoomProgress.value }
                                         )
                                     }
                                 }
@@ -455,10 +504,13 @@ fun DroidRoot() {
                     // 切到后台/悬浮窗后回主页时刷新列表大小等不影响
                     if (sessions.isEmpty() && floatingId != null) floatingId = null
 
-                    // 0.3.0 第 7 条：开屏动画（图标放大 → 蓝绿终端图案飞成标题旁的徽标组件）
-                    var showSplash by remember { mutableStateOf(true) }
+                    // 0.3.1 第 1 条：开屏动画（大 Logo 弹出 → 整体缩小飞到左上角 → 页面组件依次浮上来）
                     if (showSplash) {
-                        SplashOverlay(colors = colors, onFinished = { showSplash = false })
+                        SplashOverlay(colors = colors, onFinished = {
+                            showSplash = false
+                            splashLanded = true
+                            homeReady = true
+                        })
                     }
                 }
             }

@@ -29,9 +29,11 @@ import com.ymd.linux.ui.theme.LocalDroid
 fun DesktopScreen(bottomPadding: Dp = 118.dp, modifier: Modifier = Modifier) {
     val colors = LocalDroid.current
     Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-        DPageHeader("桌面", "计划支持 Wayland 图形界面功能，暂时无法使用")
+        Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
+            DPageHeader("桌面", "计划支持 Wayland 图形界面功能，暂时无法使用")
+        }
         DCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().staggerItem(1, rise = 24.dp),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 34.dp)
         ) {
             Column(

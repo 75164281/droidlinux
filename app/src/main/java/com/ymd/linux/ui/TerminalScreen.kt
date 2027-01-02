@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -128,7 +129,9 @@ fun TerminalScreen(
     onOpenSettings: () -> Unit = onClose,
     onStop: () -> Unit = {},
     onSwitchPrev: () -> Unit = {},
-    onSwitchNext: () -> Unit = {}
+    onSwitchNext: () -> Unit = {},
+    // 0.3.1：Root 进入转场进度 0..1（阶段 0.80~0.90 信息栏浮现，0.90~1.0 工具栏浮现）
+    enterProgress: () -> Float = { 1f }
 ) {
     val ctx = LocalContext.current
     val colors = LocalDroid.current
@@ -162,7 +165,8 @@ fun TerminalScreen(
     var lastZoomAt by remember { mutableLongStateOf(0L) }
     var showTermHistory by remember { mutableStateOf(false) }
     var vkOffset by remember { mutableStateOf(IntOffset.Zero) }
-    var vkZoom by remember { mutableFloatStateOf(if (landscape) 0.76f else 0.86f) }
+    // 0.3.1：悬浮缩放全局统一为横屏比例
+    var vkZoom by remember { mutableFloatStateOf(0.76f) }
     var vkLocked by remember { mutableStateOf(false) }
     // 电脑键盘：横屏默认悬浮；工具栏有自己的悬浮状态
     var vkFloating by remember { mutableStateOf(false) }
@@ -293,18 +297,7 @@ fun TerminalScreen(
     val shapePanel = RoundedCornerShape(20.dp)
     val strokeOn = settings.strokeEnabled
     val leftHalf = screenW / 2
-    // 0.2.3：横屏左下工具栏/键盘再缩小一档，仍锚定在左下角
-    val landPanelW = (leftHalf - 22.dp).coerceIn(188.dp, 264.dp)
-    val landPanelH = 114.dp
     val stripW = 176.dp
-    // 0.2.3：右侧终端再往左靠到信息栏右边，留一点间隔，不越过左侧信息栏
-    val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + landPanelW + 8.dp
-
-    val vkFloatWidth = if (landscape) {
-        landPanelW
-    } else {
-        minOf(screenW - 20.dp, 540.dp)
-    }
 
     val fixedLeftKeyboard = landscape && !infoStrip && vkMode == 1 && !vkFloating && !imeVisible
     val showSideBar = landscape && !infoStrip && vkMode == 0 && showBar && !barFloating && !imeVisible
@@ -358,12 +351,23 @@ fun TerminalScreen(
     ) {
       // 0.1.0 系统栏/刘海/输入法统一安全区：背景仍铺满到系统栏后面，所有终端内容与键盘不穿模
       BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        // 0.2.2：竖屏固定工具栏/键盘共用的面板高度，按工具栏 7 列的键宽与当前行数推算。
-        // 两种模式占用同一块固定尺寸的盒子，切换时整体尺寸和长宽比例完全一致、原地过渡。
-        val portraitRowCount = remember(settings.keybarRows) { KeybarConfig.decode(settings.keybarRows).size.coerceAtLeast(1) }
-        val portraitCell = (maxWidth - 24.dp) / 7.84f
-        val portraitPanelH = (portraitCell * 0.78f * portraitRowCount + portraitCell * 0.14f * (portraitRowCount - 1) + 10.dp)
-            .coerceAtLeast(96.dp)
+        // 0.3.1 第 4 条：全局统一面板比例 —— 以横屏悬浮的 264 × 166 为基准，
+        // 悬浮态 = 顶栏 34 + 键盘区；非悬浮态去掉顶栏，只保留同一比例的键盘区。
+        val termPanelW = if (landscape) {
+            minOf(leftHalf - 12.dp, 264.dp).coerceAtLeast(188.dp)
+        } else {
+            minOf(maxWidth - 32.dp, 264.dp).coerceAtLeast(200.dp)
+        }
+        val termFloatH = termPanelW * (166f / 264f)
+        val termTopH = 34.dp
+        val termFixedH = termFloatH - termTopH
+        val termBodyH = (termFixedH - 4.dp).coerceAtLeast(96.dp)
+        val landPanelW = termPanelW
+        val landPanelH = termFixedH
+        val vkFloatWidth = termPanelW
+        val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + termPanelW + 8.dp
+        val barRisePx = with(density) { 22.dp.toPx() }
+        val infoRisePx = with(density) { 14.dp.toPx() }
         // 0.2.3：横屏信息栏高度 —— 工具栏未悬浮时底边停在它上边缘上方一点点（有明确下边界）；
         // 工具栏/键盘悬浮时延伸到底部边距，铺满左半屏高度。
         val landInfoFullH = (maxHeight - 10.dp).coerceAtLeast(120.dp)
@@ -418,9 +422,14 @@ fun TerminalScreen(
                         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
                             if (fixedBarVisible || fixedKbVisible || keepPanelForFade) {
                                 Box(
-                                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)
-                                        .height(portraitPanelH)
-                                        .graphicsLayer { alpha = panelAlpha.value }
+                                    Modifier.align(Alignment.CenterHorizontally).width(termPanelW)
+                                        .height(termFixedH)
+                                        .graphicsLayer {
+                                            val ep = enterProgress().coerceIn(0f, 1f)
+                                            val br = FastOutSlowInEasing.transform(((ep - 0.90f) / 0.10f).coerceIn(0f, 1f))
+                                            alpha = panelAlpha.value * br
+                                            translationY = (1f - br) * barRisePx
+                                        }
                                         .terminalGlass(shapePanel, colors.surface.copy(alpha = 0.34f), 18, 12, strokeOn, colors.outline)
                                         .padding(horizontal = 2.dp, vertical = 2.dp)
                                 ) {
@@ -463,7 +472,12 @@ fun TerminalScreen(
                             // 底部信息栏（收纳态底行）：始终留在原位，不参与位移
                             Box(
                                 Modifier.fillMaxWidth()
-                                    .graphicsLayer { alpha = 1f - infoProgress.value }
+                                    .graphicsLayer {
+                                        val ep = enterProgress().coerceIn(0f, 1f)
+                                        val ir = FastOutSlowInEasing.transform(((ep - 0.80f) / 0.10f).coerceIn(0f, 1f))
+                                        alpha = (1f - infoProgress.value) * ir
+                                        translationY = (1f - ir) * infoRisePx
+                                    }
                                     .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
                                     .onSizeChanged { rowPanelPx = it.height.toFloat() }
                             ) {
@@ -539,6 +553,12 @@ fun TerminalScreen(
                 // 不会顶掉工具栏；工具栏/键盘切到悬浮模式时自动扩散到左半屏全高（左右宽度不变），带高度动画。
                 Box(
                     Modifier.align(Alignment.TopStart).statusBarsPadding()
+                        .graphicsLayer {
+                            val ep = enterProgress().coerceIn(0f, 1f)
+                            val ir = FastOutSlowInEasing.transform(((ep - 0.80f) / 0.10f).coerceIn(0f, 1f))
+                            alpha = ir
+                            translationY = (1f - ir) * infoRisePx
+                        }
                         .padding(start = 6.dp, top = 4.dp).width(landPanelW)
                 ) {
                     AnimatedContent(
@@ -576,6 +596,12 @@ fun TerminalScreen(
                 if (landPanelVisible) {
                     Box(
                         Modifier.align(Alignment.BottomStart).navigationBarsPadding()
+                            .graphicsLayer {
+                                val ep = enterProgress().coerceIn(0f, 1f)
+                                val br = FastOutSlowInEasing.transform(((ep - 0.90f) / 0.10f).coerceIn(0f, 1f))
+                                alpha = br
+                                translationY = (1f - br) * barRisePx
+                            }
                             .padding(start = 6.dp, bottom = 4.dp).width(landPanelW).height(landPanelH),
                         contentAlignment = Alignment.Center
                     ) {
@@ -649,9 +675,14 @@ fun TerminalScreen(
                         .padding(bottom = bottomPad)
                         .offset { IntOffset(vkOffset.x, vkOffset.y) }
                         .width(vkFloatWidth)
+                        .height(termFloatH)
                         .graphicsLayer {
+                            val ep = enterProgress().coerceIn(0f, 1f)
+                            val br = FastOutSlowInEasing.transform(((ep - 0.90f) / 0.10f).coerceIn(0f, 1f))
                             scaleX = vkZoom
                             scaleY = vkZoom
+                            alpha = br
+                            translationY = (1f - br) * barRisePx
                             transformOrigin = TransformOrigin(0.5f, 1f)
                         }
                         .then(dragModifier)
@@ -659,7 +690,7 @@ fun TerminalScreen(
                         .padding(horizontal = 2.dp, vertical = 2.dp)
                 ) {
                     // 悬浮窗口顶栏：左上角直接切换按钮，正中间缩放，右侧锁定（无停靠、无滚动、无已锁定文字）
-                    Box(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 2.dp)) {
+                    Box(Modifier.fillMaxWidth().height(termTopH).padding(horizontal = 2.dp)) {
                         // 左上角：切换工具栏 / 电脑键盘
                         Box(
                             Modifier.align(Alignment.CenterStart).size(34.dp).clip(squircle(11.dp))
@@ -690,7 +721,7 @@ fun TerminalScreen(
                         ) { DText(if (vkLocked) "🔒" else "🔓", size = 13.sp, color = if (vkLocked) colors.primary else colors.textDim) }
                     }
                     // 0.2.0：悬浮工具栏与悬浮电脑键盘共用同一固定尺寸容器，切换时原位同尺寸淡入淡出
-                    Box(Modifier.fillMaxWidth().height(132.dp)) {
+                    Box(Modifier.fillMaxWidth().height(termBodyH)) {
                         AnimatedContent(
                             targetState = if (vkMode == 1) 1 else 0,
                             transitionSpec = {
