@@ -1016,7 +1016,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.1.0 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.1.1 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
