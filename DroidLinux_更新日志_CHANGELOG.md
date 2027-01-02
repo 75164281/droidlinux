@@ -10,6 +10,28 @@
 
 ## 简体中文
 
+### DroidLinux 0.2.3 更新内容（3 条）
+
+#### 第 1 条 · 终端竖屏信息栏动画与箭头
+
+- 竖屏展开或收纳信息栏时，上方工具栏或键盘栏先淡出消失，随后信息栏再展开或收纳，让两段动作衔接，消除卡顿感。
+- 修正箭头路径不对称问题：最左侧退出箭头与右侧展开、收纳箭头改为完全对称的小号线性箭头，旋转成向上、向左后粗细、长度和角度都一致，颜色跟随强调色。
+
+#### 第 2 条 · 横屏布局微调
+
+- 横屏固定的工具栏或键盘栏继续缩小，仍固定在左下角。
+- 缩小后，上方信息栏的左右边距和宽度与工具栏保持一致，左右边缘对齐。
+- 工具栏或键盘栏未悬浮时，展开的信息栏底部有明确边界，停在工具栏上边缘上方一点点，不再一直延伸到底并与其重叠。
+- 工具栏或键盘栏悬浮时，信息栏延伸到页面底部边距。
+- 横屏下信息栏默认展开。
+- 右侧终端显示区域再向左靠一点，但不越过左侧信息栏的边界。
+
+#### 第 3 条 · 容器卡片进入终端的展开动画
+
+- 卡片连同圆角、主题色描边线从原位置一起放大扩散到屏幕四边，扩散过程中底色渐变为终端背景色，描边线铺满全屏后淡出消失。
+- 尽可能复刻手机从桌面打开 App 的缩放转场观感，退出时反向收回。
+- 横屏下同样适用。
+
 ### DroidLinux 0.2.2 更新内容（3 条）
 
 #### 第 1 条 · 终端布局、切换与信息栏
@@ -790,6 +812,28 @@
 ---
 
 ## English
+
+### DroidLinux 0.2.3 Update Notes (3 items)
+
+#### Item 1 · Portrait terminal info bar animation and arrows
+
+- When expanding or collapsing the info bar in portrait, the toolbar or keyboard bar above fades out first, and then the info bar expands or collapses, chaining the two motions to remove the stutter.
+- Fix the asymmetric arrow paths: the leftmost exit arrow and the right expand/collapse arrows become fully symmetric small line arrows; when rotated upward and leftward, they match in stroke width, length and angle, colored with the accent color.
+
+#### Item 2 · Landscape layout fine-tuning
+
+- The fixed landscape toolbar or keyboard bar shrinks further, staying at the bottom-left corner.
+- After shrinking, the top info bar's left/right margins and width match the toolbar, with edges aligned.
+- When the toolbar or keyboard bar is not floating, the expanded info bar has a clear bottom boundary and stops just above the toolbar's top edge, no longer extending to the bottom and overlapping it.
+- When the toolbar or keyboard bar is floating, the info bar extends to the page's bottom margin.
+- In landscape the info bar is expanded by default.
+- The terminal display area on the right shifts a bit further left, but does not cross the left info bar's boundary.
+
+#### Item 3 · Container card expand animation when entering the terminal
+
+- The card, along with its rounded corners and theme-colored outline, scales up from its original position and spreads to all four screen edges; during the expansion the background color fades into the terminal background color, and once the outline fills the screen it fades away.
+- Reproduce the look of a phone's app-open zoom transition from the home screen as closely as possible, reversing back when exiting.
+- Applies to landscape as well.
 
 ### DroidLinux 0.2.2 Update Notes (3 items)
 
