@@ -10,6 +10,33 @@
 
 ## 简体中文
 
+### DroidLinux 0.2.2 更新内容（3 条）
+
+#### 第 1 条 · 终端布局、切换与信息栏
+
+- 竖屏尺寸比例统一：固定在底部的工具栏切换到键盘栏时，整体尺寸和长宽比保持一致，达到和悬浮模式相同的效果，不能变形。
+- 无级切换：工具栏和键盘栏切换时原地过渡，不复位、不跳动，位置和尺寸连续。
+- 切换动画稳定：键盘栏切换动画不能时有时无。
+- 悬浮位置永不复位：悬浮模式下，工具栏或键盘栏无论如何切换，位置都不复位，除非手动拖动。
+- 竖屏收纳态：底部那行保持现有内容，只把内存标签换成 FPS；展开时这一行留在原位不动，CPU、内存圆环和日志等内容显示在它上方。
+- 横屏收纳态：最上面默认一行显示容器名字和 FPS，外观与竖屏收纳态一致，方向相反。
+- 箭头统一：最左侧退出箭头和右侧展开或收纳箭头统一为同款小号箭头，大小、线条粗细一致，颜色跟随强调色。
+- 横屏展开：展开内容显示在顶部那行下方，展开不会自动顶掉工具栏，两者可以重叠。
+- 横屏悬浮联动：横屏下工具栏或键盘栏切到悬浮模式时，左侧信息栏自动扩散到整个左半屏，左右宽度不变、高度铺满，带扩散动画。
+- 展开与收纳动画：横屏和竖屏的信息栏展开、收纳都要有动画。
+- 横屏工具栏区域缩小：固定在左下的工具栏或键盘栏整体缩小，仍在左下角位置。
+- 信息栏对齐与延伸：上方信息栏左右边距与缩小后的工具栏对齐，高度向下延伸一点。
+
+#### 第 2 条 · 终端打开时的触摸穿透
+
+- 终端打开后，有时会点到下层主界面的按钮，误开其他终端等。
+- 处理方式：把终端当作独立界面拦截全部输入，不再响应下层按钮；不新建 Activity，作为覆盖主界面的独立层处理。
+
+#### 第 3 条 · 主界面进入终端的转场
+
+- 点击容器卡片进入终端时，卡片带着圆角从原位置放大，边缘扩散到屏幕四边，无缝过渡到全屏终端；退出时反向缩回卡片。
+- 采用非线性的动画曲线，手感顺滑连贯。
+
 ### DroidLinux 0.2.1 更新内容
 
 - 修复工具栏尺寸错误的问题。
@@ -763,6 +790,33 @@
 ---
 
 ## English
+
+### DroidLinux 0.2.2 Update Notes (3 items)
+
+#### Item 1 · Terminal layout, switching and info bar
+
+- Unify portrait proportions: when the fixed bottom toolbar switches to the keyboard bar, keep the overall size and aspect ratio consistent, matching the floating mode result without distortion.
+- Continuous switching: switching between the toolbar and keyboard bar transitions in place, with no reset or jump; position and size stay continuous.
+- Stable switch animation: the keyboard bar switch animation must not appear intermittently.
+- Floating position never resets: in floating mode, no matter how the toolbar or keyboard bar is switched, the position never resets unless dragged manually.
+- Portrait collapsed state: the bottom row keeps its current content, only the memory label is replaced with FPS; when expanded, that row stays in place, and content such as CPU/memory rings and the log appears above it.
+- Landscape collapsed state: by default the top row shows the container name and FPS, with the same look as portrait collapsed state but in the opposite direction.
+- Unify arrows: the leftmost exit arrow and the right expand/collapse arrow become the same small arrow style, with identical size and stroke width, colored with the accent color.
+- Landscape expanded: expanded content appears below the top row; expanding does not automatically push away the toolbar, and the two may overlap.
+- Landscape floating linkage: in landscape, when the toolbar or keyboard bar switches to floating mode, the left info bar automatically expands to fill the whole left half of the screen — same left/right width, full height — with an expansion animation.
+- Expand/collapse animations: the info bar must animate on expand and collapse in both landscape and portrait.
+- Shrink landscape toolbar area: the toolbar or keyboard bar fixed at bottom-left shrinks as a whole, staying at the bottom-left corner.
+- Info bar alignment and extension: the top info bar's left/right margins align with the shrunken toolbar, and its height extends downward a little.
+
+#### Item 2 · Touch pass-through when the terminal is open
+
+- After opening the terminal, taps sometimes hit buttons on the underlying home screen, accidentally opening other terminals, etc.
+- Solution: treat the terminal as an independent screen that intercepts all input and no longer responds to underlying buttons; do not create a new Activity — handle it as an independent layer covering the home screen.
+
+#### Item 3 · Transition from home screen into the terminal
+
+- When tapping a container card to enter the terminal, the card scales up from its original position with rounded corners, its edges spreading to all four screen edges, seamlessly transitioning into the fullscreen terminal; on exit it shrinks back into the card in reverse.
+- Use a non-linear animation curve for a smooth, continuous feel.
 
 ### DroidLinux 0.2.1 Update Notes
 
