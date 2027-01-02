@@ -10,6 +10,46 @@
 
 ## 简体中文
 
+### DroidLinux 0.3.2 更新内容（7 条）
+
+#### 第 1 条 · 动画设置（设置 → 外观）
+
+- 页面切换可选简单切换或整页组件依次浮动。
+- 全局动画速度可自定义。
+- 新增「容器打开动画」开关，用于切换放大式进入或全屏淡入淡出。
+
+#### 第 2 条 · 容器进入/返回动画
+
+- 改为跟手、干净利落的系统风格。
+- 点击后立刻响应，卡片底色平滑过渡到终端背景，再自然放大到全屏；总时长约 0.35～0.5 秒，用弹簧或减速缓动。
+- 返回按相反顺序收回，速度与进入相当，内容、信息栏和工具栏快速依次浮现。
+
+#### 第 3 条 · 图标改版与「竖条倒下」动画
+
+- 绿色下划线改为竖条，贴在蓝色 `>` 右侧并与它中心齐平。
+- 竖条以线性动画倒下，落地轻微反弹，最终变成现在的绿色横条，恢复现有图标。
+- 进入「关于」页面或每次点击左上角小图标时播放一次。
+
+#### 第 4 条 · 竖屏终端工具栏/键盘加宽
+
+- 放大到左右边距与下方信息栏对齐。
+- 信息栏展开时最顶部与工具栏最顶部重合。
+
+#### 第 5 条 · 终端设置面板局部预览
+
+- 横屏只占左半屏，左右间距与信息栏、工具栏一致。
+- 竖屏左右对齐信息栏与工具栏，上边对齐工具栏顶部、下边对齐信息栏底部。
+- 两者都保持滚动容器，方便预览。
+
+#### 第 6 条 · 停止容器卡片内确认
+
+- 不弹对话框。
+- 容器卡片用淡入淡出切换成是否退出的警告确认界面，确认或取消后再淡入淡回原来的容器信息。
+
+#### 第 7 条 · 全局语言设置
+
+- 新增语言选项，目前仅中文和美式英语两种，英文按美式英语翻译。
+
 ### DroidLinux 0.3.0 更新内容（11 条）
 
 #### 第 1 条 · 设置页修正
@@ -884,6 +924,46 @@
 ---
 
 ## English
+
+### DroidLinux 0.3.2 Update Notes (7 items)
+
+#### Item 1 · Animation settings (Settings → Appearance)
+
+- Page switching can be set to a simple switch or components floating in one after another across the whole page.
+- Global animation speed is customizable.
+- Add a "Container open animation" switch to toggle between zoom-style entry and fullscreen fade in/out.
+
+#### Item 2 · Container enter/return animation
+
+- Changed to a responsive, crisp system-style animation.
+- Responds immediately on tap; the card background color smoothly transitions to the terminal background, then naturally scales up to fullscreen; total duration about 0.35–0.5 s, using spring or decelerate easing.
+- Returning plays the reverse in order, at a speed comparable to entering, with content, info bar and toolbar quickly appearing one after another.
+
+#### Item 3 · Icon redesign and "falling bar" animation
+
+- The green underline becomes a vertical bar placed to the right of the blue `>` and vertically centered with it.
+- The bar falls with a linear animation, bounces slightly on landing, and finally turns into the current green horizontal bar, restoring the existing icon.
+- Plays once when entering the "About" page or each time the small icon in the top-left is tapped.
+
+#### Item 4 · Widen the portrait terminal toolbar/keyboard
+
+- Widen it so its left and right margins align with the info bar below.
+- When the info bar is expanded, its top edge coincides with the toolbar's top edge.
+
+#### Item 5 · Partial preview for terminal settings panel
+
+- In landscape it occupies only the left half of the screen, with left/right spacing matching the info bar and toolbar.
+- In portrait its left/right edges align with the info bar and toolbar, its top with the toolbar's top and its bottom with the info bar's bottom.
+- Both stay scrollable containers for convenient previewing.
+
+#### Item 6 · Stop container confirmation inside the card
+
+- No dialog popup.
+- The container card cross-fades into an exit-confirmation warning view; after confirming or cancelling it fades back to the original container info.
+
+#### Item 7 · Global language setting
+
+- Add a language option; currently only Chinese and American English, with the English text translated in American English.
 
 ### DroidLinux 0.3.0 Update Notes (11 items)
 
