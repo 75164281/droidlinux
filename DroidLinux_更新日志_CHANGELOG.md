@@ -10,6 +10,10 @@
 
 ## 简体中文
 
+### DroidLinux 0.2.1 更新内容
+
+- 修复工具栏尺寸错误的问题。
+
 ### DroidLinux 0.2.0 更新内容（11 条）
 
 #### 第 1 条 · 下载系统、版本选择与推荐置顶
@@ -759,6 +763,10 @@
 ---
 
 ## English
+
+### DroidLinux 0.2.1 Update Notes
+
+- Fix the toolbar size error.
 
 ### DroidLinux 0.2.0 Update Notes (11 items)
 

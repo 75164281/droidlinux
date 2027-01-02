@@ -280,7 +280,7 @@ fun TerminalScreen(
     val showSideBar = landscape && !infoStrip && vkMode == 0 && showBar && !barFloating && !imeVisible
 
     @Composable
-    fun keybar(onHide: () -> Unit, modifier: Modifier = Modifier) {
+    fun keybar(onHide: () -> Unit, modifier: Modifier = Modifier, fillHeight: Boolean = false) {
         TerminalKeyBar(
             rows = remember(settings.keybarRows) { KeybarConfig.decode(settings.keybarRows) },
             session = session,
@@ -302,7 +302,8 @@ fun TerminalScreen(
                 if (!barFloating) showBar = true
                 vkOffset = IntOffset.Zero
             },
-            modifier = modifier
+            modifier = modifier,
+            fillHeight = fillHeight
         )
     }
 
@@ -472,14 +473,15 @@ fun TerminalScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (mode == 0) {
-                                    keybar(onHide = { showBar = false }, modifier = Modifier.fillMaxSize())
+                                    keybar(onHide = { showBar = false }, modifier = Modifier.fillMaxSize(), fillHeight = true)
                                 } else {
                                     VirtualKeyboard(
                                         session = session, stroke = settings.keyStroke,
                                         onBack = { vkMode = 0 },
                                         floating = false,
                                         onFloatToggle = { vkFloating = true; vkOffset = IntOffset.Zero },
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier.fillMaxSize(),
+                                        fillHeight = true
                                     )
                                 }
                             }
@@ -577,7 +579,7 @@ fun TerminalScreen(
                             modifier = Modifier.fillMaxSize()
                         ) { mode ->
                             if (mode == 0) {
-                                keybar(onHide = { barFloating = false; showBar = false }, modifier = Modifier.fillMaxSize())
+                                keybar(onHide = { barFloating = false; showBar = false }, modifier = Modifier.fillMaxSize(), fillHeight = true)
                             } else {
                                 VirtualKeyboard(
                                     session = session,
@@ -590,7 +592,8 @@ fun TerminalScreen(
                                     onFloatToggle = {
                                         vkFloating = false; vkOffset = IntOffset.Zero
                                     },
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.fillMaxSize(),
+                                    fillHeight = true
                                 )
                             }
                         }

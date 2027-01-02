@@ -109,7 +109,7 @@ object Backup {
     fun export(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "DroidLinux")
-        root.put("version", "0.2.0")
+        root.put("version", "0.2.1")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("settings", settingsJson(Settings.state))
         val arr = JSONArray()

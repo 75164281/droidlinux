@@ -190,7 +190,8 @@ fun TerminalKeyBar(
     onKeyboard: () -> Unit,
     onHide: () -> Unit,
     onFloat: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fillHeight: Boolean = false
 ) {
     val colors = LocalDroid.current
     val density = LocalDensity.current
@@ -207,14 +208,17 @@ fun TerminalKeyBar(
         val gapPx = cellPx * gapRatio
         val cellDp = with(density) { cellPx.toDp() }
         val gapDp = with(density) { gapPx.toDp() }
-        // 0.2.0：父容器给定固定高度时，把行高分配到填满整个容器（不缩小键宽/字号），
-        // 让固定工具栏与悬浮工具栏、电脑键盘拥有完全一致的占用范围。
-        val boundedH = constraints.hasBoundedHeight && constraints.maxHeight > 0 && constraints.maxHeight < 100000
+        // 0.2.0：只有调用方明确要求填满固定容器（横屏固定面板 / 悬浮面板）时，才把行高分摊到容器高度。
+        // 0.2.1 修复：竖屏固定工具栏位于普通 Column 中，maxHeight 等于整屏剩余高度（有界但并非固定高度），
+        // 之前用 hasBoundedHeight 判断会导致键高被算成「整屏高度 / 行数」，工具栏被撑满全屏。
+        val boundedH = fillHeight && constraints.hasBoundedHeight && constraints.maxHeight in 1..100000
+        val naturalKeyHeight = with(density) { (cellPx * heightRatio).toDp() }
+        val maxKeyHeight = with(density) { cellPx.toDp() } * 1.15f
         val keyHeightDp = if (boundedH && rows.isNotEmpty()) {
             val padV = with(density) { 6.dp.toPx() }
             val avail = (constraints.maxHeight - padV - gapPx * (rows.size - 1)).coerceAtLeast(0f)
-            with(density) { (avail / rows.size).toDp() }.coerceAtLeast(18.dp)
-        } else with(density) { (cellPx * heightRatio).toDp() }
+            with(density) { (avail / rows.size).toDp() }.coerceIn(18.dp, maxOf(18.dp, maxKeyHeight))
+        } else naturalKeyHeight
         val keyRadius = (cellDp.value * 0.26f).coerceIn(7f, 12f).dp
         val innerPadPx = with(density) { 4.dp.toPx() }
 
@@ -451,7 +455,8 @@ fun VirtualKeyboard(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onFloatToggle: (() -> Unit)? = null,
-    floating: Boolean = false
+    floating: Boolean = false,
+    fillHeight: Boolean = false
 ) {
     val colors = LocalDroid.current
     val density = LocalDensity.current
@@ -518,7 +523,9 @@ fun VirtualKeyboard(
             capSp = if (squareKeys) 13.5f else 12.5f
         )
 
-        val boundedH = constraints.hasBoundedHeight && constraints.maxHeight > 0 && constraints.maxHeight < 100000
+        // 0.2.1 修复：只有调用方明确要求填满固定容器（横屏固定面板 / 悬浮面板）才拉伸行高；
+        // 竖屏固定键盘位于普通 Column，maxHeight 是整屏剩余高度，不能被当成固定高度。
+        val boundedH = fillHeight && constraints.hasBoundedHeight && constraints.maxHeight in 1..100000
         val outerPadPx = with(density) { 8.dp.toPx() }
         val headerHeightPx = if (!floating) with(density) { 24.dp.toPx() } else 0f
         val rowGapCount = (rows.size - 1) + (if (!floating) 1 else 0)
@@ -526,7 +533,10 @@ fun VirtualKeyboard(
         // 从而与工具栏容器长宽完全一致；切换时在同一位置以同样大小淡入淡出。
         val boundedKeyHeightPx = if (boundedH) {
             val avail = constraints.maxHeight - outerPadPx - headerHeightPx - gapPx * rowGapCount
-            (avail / rows.size).coerceAtLeast(with(density) { 12.dp.toPx() })
+            (avail / rows.size).coerceIn(
+                with(density) { 12.dp.toPx() },
+                maxOf(with(density) { 12.dp.toPx() }, cellPx * 1.15f)
+            )
         } else -1f
         val keyHeightDpFinal = if (boundedKeyHeightPx > 0f) with(density) { boundedKeyHeightPx.toDp() } else keyHeightDp
         Column(
