@@ -250,7 +250,13 @@ fun DroidRoot() {
                         DroidBackground(colors, settings, Modifier.fillMaxSize())
                     }
                     // 页面内容层：底部统一使用较长隐形边界（不再叠加上短边界），无任何分界线
-                    Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
+                    // 0.3.3 第 1 条：开屏未落位前保持组合（提前加载容器数据）但完全透明，避免落位前闪现完整主页
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(pageBackdrop)
+                            .graphicsLayer { alpha = if (showSplash) 0f else 1f }
+                    ) {
                         Box(
                             if (isPhoneLandscape) Modifier
                                 .fillMaxSize()
@@ -336,7 +342,7 @@ fun DroidRoot() {
                     val fadeOpen = settings.containerOpenStyle == 1
                     // 0.3.2 第 2 条：进入/返回同速，约 0.48s（受全局动画速度缩放），跟手、干净利落
                     val zoomEnterMs = if (fadeOpen) (220 / animSp).toInt().coerceAtLeast(70)
-                        else (480 / animSp).toInt().coerceAtLeast(160)
+                        else (420 / animSp).toInt().coerceAtLeast(150)
                     val zoomExitMs = if (fadeOpen) (200 / animSp).toInt().coerceAtLeast(70) else zoomEnterMs
                     LaunchedEffect(cur) {
                         if (cur != null) {
@@ -387,6 +393,8 @@ fun DroidRoot() {
                             val overlayMod = if (fadeOpen) {
                                 Modifier.fillMaxSize().background(zoomTermBg).graphicsLayer { alpha = zoomProgress.value }
                             } else {
+                                // 0.3.3 第 3 条：放大进入重做 —— 全程匀速线性放大，同时卡片信息淡出、
+                                // 终端背景淡入、终端内容浮现、边缘描边渐变加深后淡出，整个过程是一个整体。
                                 Modifier.fillMaxSize().drawWithContent {
                                     val p = zoomProgress.value.coerceIn(0f, 1f)
                                     val w = size.width
@@ -399,12 +407,7 @@ fun DroidRoot() {
                                             bottom = (r.bottom - rootWindowPos.y).coerceIn(0f, h)
                                         )
                                     } ?: Rect(w * 0.16f, h * 0.22f, w * 0.84f, h * 0.78f)
-                                    // 阶段 A（0~0.30）：矩形保持卡片大小，平滑过渡到终端背景色（不闪烁）
-                                    val colorRaw = (p / 0.30f).coerceIn(0f, 1f)
-                                    val colorT = colorRaw * colorRaw * (3f - 2f * colorRaw)
-                                    // 阶段 B（0.30~0.82）：自然放大到全屏（先快后稳的减速缓动，跟手利落）
-                                    val expandRaw = ((p - 0.30f) / 0.52f).coerceIn(0f, 1f)
-                                    val expand = Motion.EmphasizedDecelerate.transform(expandRaw)
+                                    val expand = p // 匀速线性放大/回收
                                     val rect = Rect(
                                         base.left + (0f - base.left) * expand,
                                         base.top + (0f - base.top) * expand,
@@ -415,32 +418,32 @@ fun DroidRoot() {
                                     val path = Path().apply {
                                         addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
                                     }
-                                    val surface = lerp(zoomCardColor, zoomTermBg, colorT)
-                                    drawPath(path, surface)
+                                    val surface = lerp(zoomCardColor, zoomTermBg, p)
+                                    // 遮罩整体透明度随进度爬升：底层卡片信息慢慢淡出，终端底色同步淡入
+                                    drawPath(path, surface.copy(alpha = p))
                                     clipPath(path) {
                                         this@drawWithContent.drawContent()
                                     }
-                                    val borderAlpha = (1f - ((expandRaw - 0.72f) / 0.28f)).coerceIn(0f, 1f)
-                                    if (borderAlpha > 0.01f && expandRaw < 0.999f) {
+                                    // 边缘描线：先线性加深加重，再随接近全屏线性淡出
+                                    val appearEdge = (p / 0.18f).coerceIn(0f, 1f)
+                                    val heavy = (p / 0.35f).coerceIn(0f, 1f)
+                                    val fadeOut = (1f - ((p - 0.78f) / 0.22f).coerceIn(0f, 1f))
+                                    val strokeAlpha = (zoomBorderColor.alpha * appearEdge * (0.65f + 0.85f * heavy) * fadeOut).coerceIn(0f, 1f)
+                                    if (strokeAlpha > 0.01f && p < 0.999f) {
+                                        val strokeW = (1.6f + 1.6f * heavy).dp.toPx()
                                         drawPath(
                                             path = path,
-                                            color = zoomBorderColor.copy(alpha = zoomBorderColor.alpha * borderAlpha),
-                                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                            color = zoomBorderColor.copy(alpha = strokeAlpha),
+                                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
                                         )
                                     }
                                 }
                             }
                             Box(overlayMod) {
+                                // 放大模式：不再做内部二次缩放/分阶段弹出，终端内容与背景随同一个进度线性浮现
                                 val innerMod = if (fadeOpen) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
                                     val p = zoomProgress.value.coerceIn(0f, 1f)
-                                    val expandRaw = ((p - 0.30f) / 0.52f).coerceIn(0f, 1f)
-                                    val expand = Motion.EmphasizedDecelerate.transform(expandRaw)
-                                    val sc = 0.965f + 0.035f * expand
-                                    scaleX = sc
-                                    scaleY = sc
-                                    // 放大过程中（0.36~0.74）终端内容逐渐浮现，0.74 后完全显示
-                                    val ca = ((p - 0.36f) / 0.38f).coerceIn(0f, 1f)
-                                    alpha = ca * ca * (3f - 2f * ca)
+                                    alpha = p
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                 }
                                 Box(innerMod) {
@@ -466,14 +469,14 @@ fun DroidRoot() {
                                                 val i = list.indexOf(zs)
                                                 if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
                                             },
-                                            enterProgress = { if (fadeOpen) 1f else zoomProgress.value }
+                                            enterProgress = { 1f }
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    if (cur == null && zoomSession == null) {
+                    if (cur == null && zoomSession == null && !showSplash) {
                         // Dock：0.2.0 仅手机横屏使用左侧液态玻璃导航栏（无拖动滑块，仅选中）；其余全部底部导航
                         if (isPhoneLandscape) {
                             Box(

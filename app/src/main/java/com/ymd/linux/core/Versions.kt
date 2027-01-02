@@ -21,11 +21,9 @@ object Versions {
 
     private val hrefRe = Regex("href=\"([^\"]+)\"")
     private const val LXC_DEFAULT = "https://sgp1mirror01.do.images.linuxcontainers.org"
-    private const val UA = "DroidLinux/0.3.2 (Android)"
+    private const val UA = "DroidLinux/0.3.3 (Android)"
 
-    @Volatile private var lxcIndexCache: String? = null
-    @Volatile private var lxcIndexTime: Long = 0L
-    @Volatile private var lxcActiveBase: String? = null
+    private val lxcIndexCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ubuntuCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var ubuntuIndexHtml: String = ""
 
@@ -125,12 +123,10 @@ object Versions {
         } catch (_: Exception) { url }
     }
 
+    /** 只有当前系统自己配置了镜像站才走镜像，其它情况一律官方 LXC 源 */
     private fun lxcBase(d: Distro): String {
         val own = mirrorBase(d.id).trimEnd('/')
-        if (own.isNotBlank()) return own
-        val global = mirrorBase("lxc").trimEnd('/')
-        if (global.isNotBlank()) return global
-        return LXC_DEFAULT
+        return own.ifBlank { LXC_DEFAULT }
     }
 
     /** 读取一个版本的实际大小（字节）；支持 Content-Length 与 Range 回退 */
@@ -189,6 +185,16 @@ object Versions {
                 "lxc" -> lxcList(d)
                 "manjaro" -> manjaroList(d)
                 "deepin" -> deepinList(d)
+                "debian" -> debianList()
+                "opensuse" -> opensuseList()
+                "rocky" -> rockyList()
+                "kali" -> kaliList()
+                "oracle" -> oracleList()
+                "centos" -> centosList()
+                "alt" -> altList()
+                "gentoo" -> gentooList()
+                "openeuler" -> openeulerList()
+                "openwrt" -> openwrtList()
                 "static" -> staticList(d)
                 "unavailable" -> emptyList()
                 else -> emptyList()
@@ -219,7 +225,7 @@ object Versions {
                 "void" -> firstNonNull(candidateBases("void", VOID_BASE)) { b -> voidUrl(b) }
                 "lxc" -> resolveLxcUrl(d, v.label)
                 "manjaro" -> firstReachable(manjaroCandidates(d))
-                "deepin" -> firstReachable(deepinCandidates(d))
+                "deepin" -> firstReachable(deepinCandidates(d, v.label))
                 "static" -> d.url
                 else -> null
             }
@@ -230,21 +236,21 @@ object Versions {
         resolved ?: throw IOException("${d.name} ${v.label} 暂时没有可用的 arm64 下载文件")
     }
 
-    // ---------------- LXC images 官方索引 ----------------
-    @Synchronized
+    // ---------------- LXC images 官方索引（AlmaLinux 官方推荐 Incus/LXC 镜像） ----------------
+    private fun lxcBases(d: Distro): List<String> =
+        (listOf(lxcBase(d), LXC_DEFAULT)).filter { it.isNotBlank() }.map { it.trimEnd('/') }.distinct()
+
     private fun lxcIndex(d: Distro): String {
-        val cached = lxcIndexCache
-        if (cached != null && System.currentTimeMillis() - lxcIndexTime < 10 * 60 * 1000L) return cached
         var lastErr: Exception? = null
-        val bases = (listOf(lxcBase(d), LXC_DEFAULT) + mirrorBase("lxc").trimEnd('/').ifBlank { LXC_DEFAULT })
-            .filter { it.isNotBlank() }.map { it.trimEnd('/') }.distinct()
-        for (base in bases) {
+        for (base in lxcBases(d)) {
+            val cached = lxcIndexCache[base]
+            if (cached != null && System.currentTimeMillis() - cached.first < 10 * 60 * 1000L) return cached.second
             try {
-                val text = get(base + "/meta/1.0/index-user")
-                lxcActiveBase = base
-                lxcIndexCache = text
-                lxcIndexTime = System.currentTimeMillis()
-                return text
+                val text = get("$base/meta/1.0/index-user")
+                if (text.isNotBlank()) {
+                    lxcIndexCache[base] = System.currentTimeMillis() to text
+                    return text
+                }
             } catch (e: Exception) {
                 lastErr = e
                 Logs.w("版本", "LXC 索引 $base 不可用：${e.message}")
@@ -286,14 +292,13 @@ object Versions {
         }
         val out = ArrayList<VersionOption>()
         for ((ver, tv) in versions) {
-            // 下载链接在 resolveUrl 中按镜像站实际同步到的时间戳做可用性探测
             out.add(VersionOption(ver, "", tv.second))
         }
         out.sortWith { a, b -> compareVersion(b.label, a.label) }
         return out
     }
 
-    /** LXC 图片：索引与文件可能存在同步时间差，逐个尝试最新时间戳与可用镜像，直到找到真实可下载的 rootfs */
+    /** LXC 图片：索引与文件可能存在同步时间差，逐个尝试可用镜像与官方源 */
     private fun resolveLxcUrl(d: Distro, ver: String): String? {
         val name = lxcName(d)
         val index = lxcIndex(d)
@@ -310,7 +315,7 @@ object Versions {
             else if (b.second == "default" && a.second != "default") 1
             else b.second.compareTo(a.second)
         }
-        val bases = listOf(lxcBaseNow(d), LXC_DEFAULT, lxcBase(d)).map { it.trimEnd('/') }.distinct()
+        val bases = lxcBases(d)
         for ((ts, variant) in entries.take(8)) {
             for (base in bases) {
                 val u = "$base/images/$name/$ver/arm64/$variant/$ts/rootfs.tar.xz"
@@ -319,29 +324,6 @@ object Versions {
         }
         return null
     }
-
-    private fun lxcUrl(d: Distro, ver: String, ts: String? = null, variant: String? = null): String? {
-        val name = lxcName(d)
-        if (ts != null && variant != null) {
-            val path = "/images/$name/$ver/arm64/$variant/$ts/"
-            return lxcBaseNow(d) + path + "rootfs.tar.xz"
-        }
-        val lines = lxcIndex(d).lineSequence()
-        var bestTs = ""; var bestVariant = ""
-        for (line in lines) {
-            val p = line.trim().split(';')
-            if (p.size < 6 || p[0] != name || p[2] != "arm64" || p[1] != ver) continue
-            val ts = p[4]; val v = p[3]
-            if (ts > bestTs || (ts == bestTs && v == "default" && bestVariant != "default")) {
-                bestTs = ts; bestVariant = v
-            }
-        }
-        if (bestTs.isEmpty()) return null
-        return lxcBaseNow(d) + "/images/$name/$ver/arm64/$bestVariant/$bestTs/rootfs.tar.xz"
-    }
-
-    private fun lxcBaseNow(d: Distro): String =
-        (lxcActiveBase ?: lxcBase(d)).trimEnd('/')
 
     // ---------------- Manjaro ARM ----------------
     private const val MANJARO_LATEST = "https://github.com/manjaro-arm/rootfs/releases/latest/download/Manjaro-ARM-aarch64-latest.tar.gz"
@@ -361,7 +343,7 @@ object Versions {
                 val loc = c.getHeaderField("Location") ?: ""
                 c.disconnect()
                 if (code in 200..399) {
-                    Regex("/download/([^/]+)/").find(loc)?.groupValues?.get(1)?.let { label = it }
+                    (Regex("/tag/([^/?#]+)").find(loc) ?: Regex("/download/([^/]+)/").find(loc))?.groupValues?.get(1)?.let { label = it }
                     break
                 }
             } catch (e: Exception) {
@@ -371,14 +353,27 @@ object Versions {
         return listOf(VersionOption(label, "", "official ARM64 rootfs"))
     }
 
-    // ---------------- Deepin ----------------
-    private const val DEEPIN_URL = "https://github.com/termux/proot-distro/releases/download/v4.16.0/deepin-aarch64-pd-v4.16.0.tar.xz"
+    // ---------------- Deepin（官方 deepin-community/deepin-rootfs） ----------------
+    private const val DEEPIN_REPO = "https://github.com/deepin-community/deepin-rootfs"
 
-    private fun deepinCandidates(d: Distro): List<String> =
-        (listOf(mirrorUrl(d.id, DEEPIN_URL)) + githubCandidates(DEEPIN_URL)).distinct()
+    private fun deepinList(d: Distro): List<VersionOption> {
+        var tag = "v1.7.0"
+        try {
+            val c = open("$DEEPIN_REPO/releases/latest", method = "HEAD", follow = false)
+            try {
+                val loc = c.getHeaderField("Location") ?: ""
+                Regex("/tag/([^/?#]+)").find(loc)?.groupValues?.get(1)?.let { if (it.isNotBlank()) tag = it }
+            } finally { c.disconnect() }
+        } catch (e: Exception) {
+            Logs.d("版本", "Deepin 最新版本探测失败，使用内置官方版本：${e.message}")
+        }
+        return listOf(VersionOption(tag, "", "官方 rootfs"))
+    }
 
-    private fun deepinList(d: Distro): List<VersionOption> =
-        listOf(VersionOption("Beige · proot-distro v4.16.0", "", "arm64 rootfs"))
+    private fun deepinCandidates(d: Distro, tag: String): List<String> {
+        val url = "$DEEPIN_REPO/releases/download/$tag/deepin-docker-rootfs-arm64.tar.gz"
+        return (listOf(mirrorUrl(d.id, url)) + githubCandidates(url)).distinct()
+    }
 
     // ---------------- Ubuntu ----------------
     private val UBUNTU_BASE = "https://cdimage.ubuntu.com/ubuntu-base/releases/"
@@ -517,5 +512,199 @@ object Versions {
         val files = hrefs(get(b)).map { it.removePrefix("./") }
         val f = files.filter { Regex("void-aarch64-ROOTFS-[0-9]+\\.tar\\.xz").matches(it) }.maxOrNull() ?: return null
         return URL(URL(b), f).toString()
+    }
+
+    // ================= 0.3.3 第 6 条：全部改为官方 ARM64 rootfs（官方没有的系统已从下载列表移除） =================
+
+    // ---------------- Debian 官方 Cloud 镜像 ----------------
+    private const val DEBIAN_CLOUD = "https://cdimage.debian.org/images/cloud/"
+    private val DEBIAN_RELEASES = listOf(
+        "13" to "trixie",
+        "12" to "bookworm",
+        "11" to "bullseye"
+    )
+
+    private fun debianList(): List<VersionOption> {
+        val base = baseOrMirror("debian", DEBIAN_CLOUD)
+        return DEBIAN_RELEASES.map { (num, code) ->
+            VersionOption(
+                "$num（$code）",
+                "${base.trimEnd('/')}/$code/latest/debian-$num-generic-arm64.tar.xz",
+                "官方 Cloud rootfs"
+            )
+        }
+    }
+
+    // ---------------- openSUSE 官方 ports aarch64 ----------------
+    private const val OPENSUSE_APPLIANCES = "https://download.opensuse.org/ports/aarch64/tumbleweed/appliances/"
+
+    private fun opensuseList(): List<VersionOption> {
+        val base = baseOrMirror("opensuse", OPENSUSE_APPLIANCES)
+        var label = "Tumbleweed"
+        runCatching {
+            val files = hrefs(get(base)).map { it.removePrefix("./") }
+            val dated = files.firstOrNull {
+                Regex("opensuse-tumbleweed-image\\.aarch64-\\d+\\.\\d+\\.\\d+-lxc-Snapshot\\d+\\.tar\\.xz").matches(it)
+            }
+            dated?.let {
+                Regex("Snapshot(\\d+)").find(it)?.groupValues?.get(1)?.let { d -> label = "Tumbleweed（Snapshot$d）" }
+            }
+        }
+        val url = base.trimEnd('/') + "/opensuse-tumbleweed-image.aarch64-lxc.tar.xz"
+        return listOf(VersionOption(label, url, "官方 aarch64 LXC rootfs"))
+    }
+
+    // ---------------- Rocky Linux 官方 Container Base ----------------
+    private const val ROCKY_BASE = "https://download.rockylinux.org/pub/rocky/"
+
+    private fun rockyList(): List<VersionOption> {
+        val base = baseOrMirror("rocky", ROCKY_BASE)
+        return listOf(
+            "9（最新）" to "9",
+            "8（最新）" to "8"
+        ).map { (label, major) ->
+            VersionOption(
+                label,
+                "${base.trimEnd('/')}/$major/images/aarch64/Rocky-$major-Container-Base.latest.aarch64.tar.xz",
+                "官方 Container Base"
+            )
+        }
+    }
+
+    // ---------------- CentOS Stream 官方 Container Base ----------------
+    private const val CENTOS_CLOUD = "https://cloud.centos.org/centos/"
+
+    private fun centosList(): List<VersionOption> {
+        val dir = baseOrMirror("centos", CENTOS_CLOUD).trimEnd('/') + "/9-stream/aarch64/images/"
+        return try {
+            val files = hrefs(get(dir)).map { it.removePrefix("./") }
+            val f = files.filter {
+                Regex("CentOS-Stream-Container-Base-9-\\d{8}\\.\\d+\\.aarch64\\.tar\\.xz").matches(it)
+            }.maxOrNull()
+            if (f != null) {
+                val stamp = Regex("9-(\\d{8}\\.\\d+)\\.aarch64").find(f)?.groupValues?.get(1)
+                listOf(VersionOption("9 Stream" + (stamp?.let { "（$it）" } ?: ""), URL(URL(dir), f).toString(), "官方 Container Base"))
+            } else {
+                listOf(
+                    VersionOption(
+                        "9 Stream",
+                        "${dir}CentOS-Stream-Container-Base-9-latest.aarch64.tar.xz",
+                        "官方 Container Base"
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Logs.w("版本", "CentOS Stream 官方列表获取失败：${e.message}")
+            emptyList()
+        }
+    }
+
+    // ---------------- Oracle Linux 官方 container-images rootfs ----------------
+    private const val ORACLE_BASE = "https://raw.githubusercontent.com/oracle/container-images/dist-arm64v8/"
+    private val ORACLE_BRANCHES = listOf(
+        "10-slim" to "10（slim）",
+        "10" to "10（标准）",
+        "9-slim" to "9（slim）",
+        "9" to "9（标准）",
+        "8-slim" to "8（slim）"
+    )
+
+    private fun oracleList(): List<VersionOption> =
+        ORACLE_BRANCHES.map { (branch, label) ->
+            VersionOption(
+                label,
+                "$ORACLE_BASE$branch/oraclelinux-$branch-arm64v8-rootfs.tar.xz",
+                "官方 Container rootfs"
+            )
+        }
+
+    // ---------------- ALT Linux 官方 p11 cloud rootfs ----------------
+    private const val ALT_BASE = "https://ftp.altlinux.org/pub/distributions/ALTLinux/p11/images/cloud/aarch64/"
+
+    private fun altList(): List<VersionOption> {
+        val base = baseOrMirror("alt", ALT_BASE)
+        return listOf(
+            "p11（systemd）" to "systemd",
+            "p11（minimal）" to "minimal"
+        ).map { (label, variant) ->
+            VersionOption(
+                label,
+                "${base.trimEnd('/')}/alt-p11-rootfs-$variant-aarch64.tar.xz",
+                "官方 arm64 rootfs"
+            )
+        }
+    }
+
+    // ---------------- Kali 官方 NetHunter rootfs ----------------
+    private const val KALI_ROOTFS = "https://kali.download/nethunter-images/current/rootfs/"
+
+    private fun kaliList(): List<VersionOption> {
+        val base = baseOrMirror("kali", KALI_ROOTFS)
+        return listOf(
+            "Minimal" to "minimal",
+            "Nano" to "nano",
+            "Full" to "full"
+        ).map { (label, variant) ->
+            VersionOption(
+                label,
+                "${base.trimEnd('/')}/kali-nethunter-rootfs-$variant-arm64.tar.xz",
+                "官方 NetHunter rootfs"
+            )
+        }
+    }
+
+    // ---------------- openEuler 官方 docker rootfs ----------------
+    private const val OPENEULER_BASE = "https://dl-cdn.openeuler.openatom.cn/"
+    private val OPENEULER_VERSIONS = listOf(
+        "26.09", "25.09", "25.03", "24.09", "24.03-LTS-SP5", "24.03-LTS-SP1"
+    )
+
+    private fun openeulerList(): List<VersionOption> {
+        val base = baseOrMirror("openeuler", OPENEULER_BASE)
+        return OPENEULER_VERSIONS.map { v ->
+            VersionOption(
+                v,
+                "${base.trimEnd('/')}/openEuler-$v/docker_img/aarch64/openEuler-docker.aarch64.tar.xz",
+                "官方 docker rootfs"
+            )
+        }
+    }
+
+    // ---------------- Gentoo 官方 arm64 stage3（OpenRC） ----------------
+    private const val GENTOO_DIR = "https://distfiles.gentoo.org/releases/arm64/autobuilds/current-stage3-arm64-openrc/"
+
+    private fun gentooList(): List<VersionOption> {
+        val base = baseOrMirror("gentoo", GENTOO_DIR)
+        try {
+            val files = hrefs(get(base)).map { it.removePrefix("./") }
+            val f = files.filter { Regex("stage3-arm64-openrc-\\d+T\\d+Z\\.tar\\.xz").matches(it) }.maxOrNull()
+                ?: return emptyList()
+            val stamp = Regex("(\\d{8})T").find(f)?.groupValues?.get(1) ?: "latest"
+            return listOf(VersionOption("stage3 $stamp", URL(URL(base), f).toString(), "官方 arm64 stage3（OpenRC）"))
+        } catch (e: Exception) {
+            Logs.w("版本", "Gentoo 官方 stage3 列表获取失败：${e.message}")
+            return emptyList()
+        }
+    }
+
+    // ---------------- OpenWrt 官方 armsr/armv8 rootfs ----------------
+    private const val OPENWRT_BASE = "https://downloads.openwrt.org/releases/"
+
+    private suspend fun openwrtList(): List<VersionOption> = coroutineScope {
+        val base = baseOrMirror("openwrt", OPENWRT_BASE)
+        val html = get(base)
+        val versions = hrefs(html).mapNotNull { h ->
+            Regex("^(\\d+\\.\\d+\\.\\d+)/?$").find(h)?.groupValues?.get(1)
+        }.distinct().sortedWith { a, b -> compareVersion(b, a) }.take(6)
+        val options = versions.map { v ->
+            VersionOption(
+                v,
+                "${base.trimEnd('/')}/$v/targets/armsr/armv8/openwrt-$v-armsr-armv8-rootfs.tar.gz",
+                "官方 armsr/armv8 rootfs"
+            )
+        }
+        options.map { opt ->
+            async { if (reachable(opt.url, 7000)) opt else null }
+        }.awaitAll().filterNotNull()
     }
 }

@@ -26,10 +26,10 @@ import kotlin.math.roundToInt
  * 同一页面共用一条主时钟（StaggerHost），每个组件按自己的 index 读取时钟偏移，
  * 不逐帧重组，Lazy 列表滑出再滑回也不会重播（时钟早已到 1）。
  */
-data class StaggerSpec(val totalMs: Float, val stepMs: Int, val itemMs: Int)
+data class StaggerSpec(val totalMs: Float, val stepMs: Int, val itemMs: Int, val maxItems: Int = Int.MAX_VALUE)
 
 val LocalStaggerClock = androidx.compose.runtime.staticCompositionLocalOf<State<Float>> { mutableStateOf(1f) }
-val LocalStaggerSpec = androidx.compose.runtime.staticCompositionLocalOf { StaggerSpec(1f, 0, 1) }
+val LocalStaggerSpec = androidx.compose.runtime.staticCompositionLocalOf { StaggerSpec(1f, 0, 1, Int.MAX_VALUE) }
 
 @Composable
 fun StaggerHost(
@@ -56,7 +56,7 @@ fun StaggerHost(
             clock.animateTo(1f, tween(total, easing = LinearEasing))
         }
     }
-    val spec = remember(total, scaledStep, scaledItem) { StaggerSpec(total.toFloat(), scaledStep, scaledItem) }
+    val spec = remember(total, scaledStep, scaledItem, itemCount) { StaggerSpec(total.toFloat(), scaledStep, scaledItem, itemCount.coerceAtLeast(1)) }
     val clockState = remember(clock) { derivedStateOf { clock.value } }
     CompositionLocalProvider(LocalStaggerClock provides clockState, LocalStaggerSpec provides spec) {
         content()
@@ -71,14 +71,20 @@ fun Modifier.staggerItem(index: Int, rise: Dp = 26.dp): Modifier {
     val density = LocalDensity.current
     val risePx = with(density) { rise.toPx() }
     return this.graphicsLayer {
-        val t = clock.value
-        val total = spec.totalMs.coerceAtLeast(1f)
-        val start = (index.coerceAtLeast(0) * spec.stepMs) / total
-        val span = spec.itemMs / total
-        val local = ((t - start) / span).coerceIn(0f, 1f)
-        val eased = FastOutSlowInEasing.transform(local)
-        alpha = local
-        translationY = (1f - eased) * risePx
+        // 0.3.3 第 7 条：只有前 maxItems 项播放入场；超出部分始终完全不透明，避免越往下滑越淡
+        if (index < 0 || index >= spec.maxItems) {
+            alpha = 1f
+            translationY = 0f
+        } else {
+            val t = clock.value
+            val total = spec.totalMs.coerceAtLeast(1f)
+            val start = (index.coerceAtLeast(0) * spec.stepMs) / total
+            val span = spec.itemMs / total
+            val local = ((t - start) / span).coerceIn(0f, 1f)
+            val eased = FastOutSlowInEasing.transform(local)
+            alpha = local
+            translationY = (1f - eased) * risePx
+        }
         // 防止页面初始帧在部分设备上被裁剪
         clip = false
     }
@@ -111,14 +117,19 @@ fun StaggeredColumn(
             placeables.forEachIndexed { i, p ->
                 val idx = startIndex + i
                 p.placeWithLayer(x = 0, y = y.roundToInt()) {
-                    val t = clock.value
-                    val total = spec.totalMs.coerceAtLeast(1f)
-                    val start = (idx * spec.stepMs) / total
-                    val span = spec.itemMs / total
-                    val local = ((t - start) / span).coerceIn(0f, 1f)
-                    val eased = FastOutSlowInEasing.transform(local)
-                    alpha = local
-                    translationY = (1f - eased) * risePx
+                    if (idx < 0 || idx >= spec.maxItems) {
+                        alpha = 1f
+                        translationY = 0f
+                    } else {
+                        val t = clock.value
+                        val total = spec.totalMs.coerceAtLeast(1f)
+                        val start = (idx * spec.stepMs) / total
+                        val span = spec.itemMs / total
+                        val local = ((t - start) / span).coerceIn(0f, 1f)
+                        val eased = FastOutSlowInEasing.transform(local)
+                        alpha = local
+                        translationY = (1f - eased) * risePx
+                    }
                     clip = false
                 }
                 y += p.height + spacingPx

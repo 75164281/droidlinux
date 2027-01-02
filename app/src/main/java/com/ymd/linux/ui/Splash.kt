@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,9 +34,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ymd.linux.core.Settings
@@ -53,65 +57,162 @@ import kotlin.math.sin
  */
 @Composable
 fun SplashOverlay(colors: com.ymd.linux.ui.theme.DroidColors, onFinished: () -> Unit) {
-    val iconScale = remember { Animatable(0.30f) }
-    val move = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
     val density = LocalDensity.current
+    val animSpeed = Settings.state.animSpeed.coerceIn(0.5f, 2f)
+    fun scaledMs(ms: Int): Int = (ms / animSpeed).toInt().coerceAtLeast(40)
+
+    // 0.3.3 第 2 条：背景圆点上弹铺开 → 白色倒三角+横杠浮现 → 染上蓝绿 → 缩小并逆时针旋转 90°（弹性）
+    // → 绿色竖条线性倒下（轻微回弹）→ 整体缩小沿弧线飞向左上角徽标
+    val dotIn = remember { Animatable(0f) }
+    val dotPop = remember { Animatable(0f) }
+    val flow = remember { Animatable(0f) }
+    val shapeIn = remember { Animatable(0f) }
+    val colorP = remember { Animatable(0f) }
+    val rotateP = remember { Animatable(0f) }
+    val fallP = remember { Animatable(0f) }
+    val bounce = remember { Animatable(0f) }
+    val fly = remember { Animatable(0f) }
+    val fade = remember { Animatable(1f) }
+    var rotationDone by remember { mutableStateOf(false) }
+
     val statusBarPx = with(density) {
         WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx()
     }.coerceAtLeast(0f)
+    val glyphSide = 116.dp
+    val compactHeader = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val animSpeed = Settings.state.animSpeed.coerceIn(0.5f, 2f)
     LaunchedEffect(Unit) {
-        // 1) 大 Logo 在屏幕中央弹出（弹性放大带一点回弹）
-        iconScale.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = (230f * animSpeed).coerceIn(110f, 460f)))
-        delay((220 / animSpeed).toLong())
-        // 2) 整个 Logo 缩小并平滑移动到左上角（标题旁徽标的位置）
-        move.animateTo(1f, tween((560 / animSpeed).toInt().coerceAtLeast(150), easing = FastOutSlowInEasing))
-        delay((30 / animSpeed).toLong())
-        // 3) 开屏遮罩淡出，露出已经在落点的真实徽标，随后主页面组件依次浮上来
-        fade.animateTo(0f, tween((170 / animSpeed).toInt().coerceAtLeast(60), easing = FastOutSlowInEasing))
+        dotIn.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = (480f * animSpeed).coerceIn(260f, 900f)))
+        dotPop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = (340f * animSpeed).coerceIn(180f, 720f)))
+        flow.animateTo(1f, tween(scaledMs(360), easing = FastOutSlowInEasing))
+        shapeIn.animateTo(1f, tween(scaledMs(180), easing = FastOutSlowInEasing))
+        colorP.animateTo(1f, tween(scaledMs(300), easing = FastOutSlowInEasing))
+        rotateP.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = (150f * animSpeed).coerceIn(85f, 320f)))
+        rotationDone = true
+        fallP.animateTo(1f, tween(scaledMs(230), easing = LinearEasing))
+        bounce.animateTo(9f, tween(scaledMs(85), easing = LinearEasing))
+        bounce.animateTo(0f, tween(scaledMs(120), easing = FastOutSlowInEasing))
+        delay(scaledMs(40).toLong())
+        fly.animateTo(1f, tween(scaledMs(430), easing = FastOutSlowInEasing))
+        fade.animateTo(0f, tween(scaledMs(120), easing = FastOutSlowInEasing))
         onFinished()
     }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize().alpha(fade.value).background(colors.bg),
-        contentAlignment = Alignment.Center
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val m = move.value
         val cx = w / 2f
         val cy = h / 2f
-        // 与 ContainersScreen 标题栏里的 TerminalGlyphBadge 落点严格一致：x=22dp+14dp，y=status+56dp+18dp
         val tx = with(density) { 36.dp.toPx() }
-        val ty = statusBarPx + with(density) { 74.dp.toPx() }
-        val logoSide = 124.dp
-        val logoSidePx = with(density) { logoSide.toPx() }
-        val targetScale = with(density) { 28.dp.toPx() } / logoSidePx
-        // 沿轻微上抛弧线飞行，避免纯直线显得生硬
-        val arc = h * 0.055f * sin((m * PI).toFloat())
+        // 与 ContainersScreen 标题行里的徽标中心严格一致：竖屏 status+56+14dp，横屏 compact 标题 status+14+14dp
+        val ty = statusBarPx + with(density) { (if (compactHeader) 28.dp else 70.dp).toPx() }
+        val glyphPx = with(density) { glyphSide.toPx() }
+        val badgePx = with(density) { 28.dp.toPx() }
+        val targetGlyphScale = (badgePx * 0.70f) / glyphPx
+        val popUp = with(density) { 26.dp.toPx() }
+        val dotRadius = with(density) { 9.dp.toPx() }
+        val maxRadius = kotlin.math.hypot(w / 2f, h / 2f + popUp) + dotRadius
+        val brandBrush = Brush.linearGradient(listOf(Color(0xFF0B1626), Color(0xFF0B1A16)))
 
+        // 1) 背景：暗底上的主题背景色圆点 → 向上弹一下 → 流出来铺满整屏
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(0xFF04060A))
+            val p = dotPop.value
+            val center = Offset(cx, cy - popUp * p)
+            val f = flow.value.coerceIn(0f, 1f)
+            val r = dotRadius * (0.35f + 0.65f * dotIn.value.coerceIn(0f, 1f)) * (1f + 0.35f * p * (1f - f)) +
+                (maxRadius - dotRadius) * f
+            if (f < 0.96f) {
+                drawCircle(colors.primary.copy(alpha = 0.22f * (1f - f)), radius = r * 1.55f, center = center)
+            }
+            drawCircle(colors.bg, radius = r, center = center)
+            if (f >= 0.999f) drawRect(colors.bg)
+        }
+
+        // 2) 飞行落点处的徽标底（飞行后段淡入，和主页真实徽标重合）
+        val badgeReveal = ((fly.value - 0.52f) / 0.38f).coerceIn(0f, 1f)
+        if (badgeReveal > 0f) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset { androidx.compose.ui.unit.IntOffset((tx - badgePx / 2f).roundToInt(), (ty - badgePx / 2f).roundToInt()) }
+                    .size(28.dp)
+                    .graphicsLayer { alpha = badgeReveal }
+                    .clip(RoundedCornerShape(28.dp * 0.30f))
+                    .background(brandBrush)
+            )
+        }
+
+        // 3) 主图标：白色图形浮现 → 蓝绿染色 → 带弹性旋转缩回原尺寸 → 绿条倒下 → 沿弧线飞向左上角
+        val flyP = fly.value.coerceIn(0f, 1f)
+        val arc = h * 0.055f * sin((flyP * PI).toFloat())
         Box(
             Modifier
-                .size(logoSide)
+                .align(Alignment.Center)
+                .size(glyphSide)
                 .graphicsLayer {
-                    val s = iconScale.value * (1f + (targetScale - 1f) * m)
+                    val rp = rotateP.value
+                    val preScale = 1.38f + (1f - 1.38f) * rp.coerceIn(0f, 1f)
+                    val appear = 0.90f + 0.10f * shapeIn.value.coerceIn(0f, 1f)
+                    val base = appear * preScale
+                    val s = base + (targetGlyphScale - base) * flyP
                     scaleX = s
                     scaleY = s
-                    translationX = (cx + (tx - cx) * m) - cx
-                    translationY = (cy + (ty - cy) * m - arc) - cy
+                    translationX = (tx - cx) * flyP
+                    translationY = (ty - cy) * flyP - arc
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                 }
-                .clip(RoundedCornerShape(37.dp))
-                .background(
-                    Brush.linearGradient(listOf(Color(0xFF0B1626), Color(0xFF0B1A16)))
-                ),
-            contentAlignment = Alignment.Center
         ) {
-            // 与 TerminalGlyphBadge 同比例（图形占底 70%），缩到 28dp 时与主页徽标完全重合
-            Box(Modifier.size(87.dp), contentAlignment = Alignment.Center) {
-                TerminalGlyph(size = 87.dp)
+            Canvas(Modifier.fillMaxSize()) {
+                val s = size.minDimension
+                val sw = s * 0.105f
+                val appear = shapeIn.value.coerceIn(0f, 1f)
+                val cp = colorP.value.coerceIn(0f, 1f)
+                val blue = lerp(Color.White, Color(0xFF4EA1FF), cp).copy(alpha = appear)
+                val green = lerp(Color.White, Color(0xFF3DDC97), cp).copy(alpha = appear)
+                val arrow = Path().apply {
+                    moveTo(s * 0.16f, s * 0.22f)
+                    lineTo(s * 0.47f, s * 0.50f)
+                    lineTo(s * 0.16f, s * 0.78f)
+                }
+                val arrowStyle = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                if (!rotationDone) {
+                    // 起始姿态：上方倒三角 v（顶点朝下）+ 下方横杠；整体绕中心「向左转」90°（逆时针，带弹性回弹）
+                    // 后会精确变成最终姿态：蓝色 > + 右侧绿色竖条。
+                    val rp = rotateP.value
+                    val startArrow = Path().apply {
+                        moveTo(s * 0.78f, s * 0.16f)
+                        lineTo(s * 0.50f, s * 0.47f)
+                        lineTo(s * 0.22f, s * 0.16f)
+                    }
+                    rotate(degrees = -90f * rp, pivot = Offset(s / 2f, s / 2f)) {
+                        drawPath(startArrow, blue, style = arrowStyle)
+                        val gy = s * 0.60f
+                        drawLine(
+                            green,
+                            start = Offset(s * 0.345f, gy),
+                            end = Offset(s * 0.655f, gy),
+                            strokeWidth = sw,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                } else {
+                    drawPath(arrow, blue, style = arrowStyle)
+                    val p = fallP.value.coerceIn(0f, 1f)
+                    val gx = (0.60f + (0.705f - 0.60f) * p) * s
+                    val gy = (0.50f + (0.78f - 0.50f) * p) * s
+                    val len = s * 0.31f
+                    val angle = -90f * (1f - p) + bounce.value
+                    rotate(degrees = angle, pivot = Offset(gx, gy)) {
+                        drawLine(
+                            green,
+                            start = Offset(gx - len / 2f, gy),
+                            end = Offset(gx + len / 2f, gy),
+                            strokeWidth = sw,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
             }
         }
     }

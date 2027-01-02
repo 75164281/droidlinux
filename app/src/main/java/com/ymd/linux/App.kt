@@ -19,7 +19,7 @@ class App : android.app.Application() {
         appContext = applicationContext
         Settings.init(this)
         Logs.init(this)
-        Logs.i("应用", "DroidLinux 0.3.2 启动")
+        Logs.i("应用", "DroidLinux 0.3.3 启动")
         // 把打包在 assets 里的 proot 及其依赖库释放到 filesDir（只有几百 KB，很快）
         Binaries.ensure(this)
     }

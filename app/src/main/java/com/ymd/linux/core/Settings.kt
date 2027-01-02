@@ -279,29 +279,17 @@ object Settings {
     fun activeMirror(id: String): String = if (!state.useMirror) "" else mirror(id)
 }
 
-/** 0.1.0：内置可用的公开镜像站默认值（可在「下载设置 → 编辑镜像站」修改，失败自动回退官方源） */
+/**
+ * 0.3.3 第 6 条：只给确实有对应镜像站的系统配置默认镜像；
+ * 其它系统（Debian / openSUSE / Rocky / CentOS / Oracle / Kali / ALT / Gentoo / openEuler / OpenWrt /
+ * Deepin / Manjaro / Void / AlmaLinux 等）默认一律走官方源地址，不再被统一塞进 LXC 镜像。
+ */
 object MirrorDefaults {
-    private const val LXC_MIRROR = "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/"
     val mirrors: Map<String, String> = linkedMapOf(
         "ubuntu" to "https://mirrors.aliyun.com/ubuntu-cdimage/ubuntu-base/releases/",
         "fedora" to "https://mirrors.aliyun.com/fedora/releases/",
         "alpine" to "https://mirrors.aliyun.com/alpine/",
-        "archarm" to "https://mirrors.aliyun.com/archlinuxarm/os/",
-        "lxc" to LXC_MIRROR,
-        "debian" to LXC_MIRROR,
-        "opensuse" to LXC_MIRROR,
-        "rocky" to LXC_MIRROR,
-        "kali" to LXC_MIRROR,
-        "almalinux" to LXC_MIRROR,
-        "oracle" to LXC_MIRROR,
-        "centos" to LXC_MIRROR,
-        "devuan" to LXC_MIRROR,
-        "alt" to LXC_MIRROR,
-        "gentoo" to LXC_MIRROR,
-        "openeuler" to LXC_MIRROR,
-        "archlinux" to LXC_MIRROR,
-        "openwrt" to LXC_MIRROR,
-        "busybox" to LXC_MIRROR
+        "archarm" to "https://mirrors.aliyun.com/archlinuxarm/os/"
     )
     fun mirrorFor(id: String): String = mirrors[id].orEmpty()
 }

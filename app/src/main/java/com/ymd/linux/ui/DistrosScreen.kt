@@ -200,7 +200,7 @@ fun DistrosScreen(
         )
     } else {
         // 0.3.1：主列表（含从详情返回时）组件依次浮上来
-        StaggerHost(key = "distro-list", enabled = true, itemCount = 14, stepMs = 55, itemMs = 420) {
+        StaggerHost(key = "distro-list", enabled = true, itemCount = 7, stepMs = 55, itemMs = 420) {
         Column(modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
             Box(Modifier.fillMaxWidth().staggerItem(0, rise = 20.dp)) {
                 DPageHeader("下载系统", "全部 ${direct.size} 个可用系统实时读取版本，展开即可选择版本")

@@ -1,5 +1,16 @@
 package com.ymd.linux.term
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -391,63 +402,175 @@ private val KEY_DOWN = k("↓", send = "\u001b[B", slots = 1f)
 private val KEY_RIGHT = k("→", send = "\u001b[C", slots = 1f)
 private val KEY_NONE = KeyDef("", send = EMPTY, weight = 1f)
 
-private fun sp(w: Float): KeyDef = KeyDef("", send = EMPTY, weight = w)
-private fun rowOf(vararg defs: KeyDef): List<KeyDef> = defs.toList()
+private fun gap(w: Float): Pair<KeyDef?, Float> = null to w
 
-/** 每行权重之和必须等于 15；QWERTY 三排逐排右移 0.35 / 0.65 / 0.55 格，模拟真实键盘错位 */
-private val WIN_ABC_ROWS: List<List<KeyDef>> = listOf(
-    rowOf(
-        KEY_ESC,
-        k("1", shifted = "!"), k("2", shifted = "@"), k("3", shifted = "#"), k("4", shifted = "$"),
-        k("5", shifted = "%"), k("6", shifted = "^"), k("7", shifted = "&"), k("8", shifted = "*"),
-        k("9", shifted = "("), k("0", shifted = ")"),
-        k("-", shifted = "_"), k("=", shifted = "+"), KEY_BS
-    ),
-    rowOf(
-        sp(0.35f), KEY_TAB,
-        k("q"), k("w"), k("e"), k("r"), k("t"), k("y"), k("u"), k("i"), k("o"), k("p"),
-        k("[", shifted = "{"), k("]", shifted = "}"), k("\\", shifted = "|"), sp(0.25f)
-    ),
-    rowOf(
-        sp(0.65f), KEY_CAPS,
-        k("a"), k("s"), k("d"), k("f"), k("g"), k("h"), k("j"), k("k"), k("l"),
-        k(";", shifted = ":"), k("'", shifted = "\""), KEY_ENTER
-    ),
-    rowOf(
-        sp(0.55f), KEY_SHIFT,
-        k("z"), k("x"), k("c"), k("v"), k("b"), k("n"), k("m"),
-        k(",", shifted = "<"), k(".", shifted = ">"), k("/", shifted = "?"),
-        KEY_NONE, KEY_UP, KEY_NONE
-    ),
-    rowOf(
-        KEY_CTRL, KEY_ALT, KEY_SYMLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_BAR
-    )
+private data class KeyPlacement(
+    val def: KeyDef,
+    val col: Float,
+    val row: Int,
+    val w: Float = 1f,
+    val h: Int = 1,
+    val lShape: Boolean = false
 )
 
-private val WIN_SYM_ROWS: List<List<KeyDef>> = listOf(
-    rowOf(
-        KEY_ESC,
-        k("!"), k("@"), k("#"), k("$"), k("%"), k("^"), k("&"), k("*"), k("("), k(")"),
-        k("_"), k("+"), KEY_BS
-    ),
-    rowOf(
-        sp(0.35f), KEY_TAB,
-        k("~"), k("`"), k("|"), k("\\"), k("/"), k("{"), k("}"), k("["), k("]"), k(";"), k(":"), k("\""), k("'"), sp(0.25f)
-    ),
-    rowOf(
-        sp(0.65f), KEY_CAPS,
-        k("-"), k("="), k("<"), k(">"), k(","), k("."), k("?"), k("!"), k("@"), k("#"), k("$"),
-        KEY_ENTER
-    ),
-    rowOf(
-        sp(0.55f), KEY_SHIFT,
-        k("("), k(")"), k("{"), k("}"), k("["), k("]"), k("*"), k("&"), k("%"), k("^"),
-        KEY_NONE, KEY_UP, KEY_NONE
-    ),
-    rowOf(
-        KEY_CTRL, KEY_ALT, KEY_ABCLAYER, KEY_SPACE, KEY_LEFT, KEY_DOWN, KEY_RIGHT, KEY_BAR
+private val KEY_SLASH = k("/", shifted = "?")
+
+/** 0.3.3 第 5 条：16 列栅格键盘。回车占右下 2×2 栅格中的三个格，连成 L 形；
+ *  方向键为倒梯形（上键居中，左/下/右在同一排）；斜杠移到最右下角。 */
+private fun buildKeyboard(layer: Int): List<KeyPlacement> {
+    val out = ArrayList<KeyPlacement>()
+    fun row(r: Int, vararg sl: Pair<KeyDef?, Float>) {
+        var x = 0f
+        for ((d, w) in sl) {
+            if (d != null && d.send != EMPTY) out.add(KeyPlacement(d, x, r, w))
+            x += w
+        }
+    }
+    if (layer == 0) {
+        row(
+            0,
+            KEY_ESC to 1f,
+            k("1", shifted = "!") to 1f, k("2", shifted = "@") to 1f, k("3", shifted = "#") to 1f,
+            k("4", shifted = "$") to 1f, k("5", shifted = "%") to 1f, k("6", shifted = "^") to 1f,
+            k("7", shifted = "&") to 1f, k("8", shifted = "*") to 1f, k("9", shifted = "(") to 1f,
+            k("0", shifted = ")") to 1f, k("-", shifted = "_") to 1f, k("=", shifted = "+") to 1f,
+            KEY_BS to 3f
+        )
+        row(
+            1,
+            gap(0.5f), KEY_TAB to 1.5f,
+            k("q") to 1f, k("w") to 1f, k("e") to 1f, k("r") to 1f, k("t") to 1f,
+            k("y") to 1f, k("u") to 1f, k("i") to 1f, k("o") to 1f, k("p") to 1f,
+            k("[", shifted = "{") to 1f, k("]", shifted = "}") to 1f, k("\\", shifted = "|") to 1.5f,
+            gap(0.5f)
+        )
+        row(
+            2,
+            gap(0.6f), KEY_CAPS to 1.6f,
+            k("a") to 1f, k("s") to 1f, k("d") to 1f, k("f") to 1f, k("g") to 1f,
+            k("h") to 1f, k("j") to 1f, k("k") to 1f, k("l") to 1f,
+            k(";", shifted = ":") to 1f, k("'", shifted = "\"") to 1f, gap(0.8f)
+        )
+        row(
+            3,
+            gap(0.55f), KEY_SHIFT to 1.45f,
+            k("z") to 1f, k("x") to 1f, k("c") to 1f, k("v") to 1f, k("b") to 1f,
+            k("n") to 1f, k("m") to 1f,
+            k(",", shifted = "<") to 1f, k(".", shifted = ">") to 1f,
+            gap(1f), gap(1f), KEY_UP to 1f
+        )
+        row(
+            4,
+            KEY_CTRL to 1.5f, KEY_ALT to 1.5f, KEY_SYMLAYER to 1.5f, KEY_SPACE to 6f, KEY_BAR to 1.5f,
+            KEY_LEFT to 1f, KEY_DOWN to 1f, KEY_RIGHT to 1f, KEY_SLASH to 1f
+        )
+    } else {
+        row(
+            0,
+            KEY_ESC to 1f,
+            k("!") to 1f, k("@") to 1f, k("#") to 1f, k("$") to 1f, k("%") to 1f,
+            k("^") to 1f, k("&") to 1f, k("*") to 1f, k("(") to 1f, k(")") to 1f,
+            k("_") to 1f, k("+") to 1f, KEY_BS to 3f
+        )
+        row(
+            1,
+            gap(0.5f), KEY_TAB to 1.5f,
+            k("~") to 1f, k("`") to 1f, k("|") to 1f, k("\\") to 1f, k("/") to 1f,
+            k("{") to 1f, k("}") to 1f, k("[") to 1f, k("]") to 1f, k(";") to 1f,
+            k(":") to 1f, k("\"") to 1f, k("'") to 1f, gap(1f)
+        )
+        row(
+            2,
+            gap(0.6f), KEY_CAPS to 1.6f,
+            k("-") to 1f, k("=") to 1f, k("<") to 1f, k(">") to 1f, k(",") to 1f,
+            k(".") to 1f, k("?") to 1f, k("!") to 1f, k("@") to 1f, k("#") to 1f, k("$") to 1f,
+            gap(0.8f)
+        )
+        row(
+            3,
+            gap(0.55f), KEY_SHIFT to 1.45f,
+            k("(") to 1f, k(")") to 1f, k("{") to 1f, k("}") to 1f, k("[") to 1f,
+            k("]") to 1f, k("*") to 1f, k("&") to 1f, k("%") to 1f,
+            gap(1f), gap(1f), KEY_UP to 1f
+        )
+        row(
+            4,
+            KEY_CTRL to 1.5f, KEY_ALT to 1.5f, KEY_ABCLAYER to 1.5f, KEY_SPACE to 6f, KEY_BAR to 1.5f,
+            KEY_LEFT to 1f, KEY_DOWN to 1f, KEY_RIGHT to 1f, KEY_SLASH to 1f
+        )
+    }
+    // L 形回车：占第 3 行最右 1 格 + 第 4 行最右 2 格，外接框 2×2
+    out.add(KeyPlacement(KEY_ENTER, 14f, 2, 2f, 2, lShape = true))
+    return out
+}
+
+private fun roundedLPath(w: Float, h: Float, x0: Float, y0: Float, radius: Float): Path {
+    val r = minOf(radius, x0 * 0.42f, (w - x0) * 0.42f, y0 * 0.42f, (h - y0) * 0.42f).coerceAtLeast(1f)
+    val pts = listOf(
+        Offset(x0, 0f), Offset(w, 0f), Offset(w, h),
+        Offset(0f, h), Offset(0f, y0), Offset(x0, y0)
     )
-)
+    fun unit(dx: Float, dy: Float): Offset {
+        val len = kotlin.math.hypot(dx, dy).coerceAtLeast(0.0001f)
+        return Offset(dx / len, dy / len)
+    }
+    val path = Path()
+    for (i in pts.indices) {
+        val cur = pts[i]
+        val prev = pts[(i - 1 + pts.size) % pts.size]
+        val next = pts[(i + 1) % pts.size]
+        val uIn = unit(prev.x - cur.x, prev.y - cur.y)
+        val uOut = unit(next.x - cur.x, next.y - cur.y)
+        val pIn = Offset(cur.x + uIn.x * r, cur.y + uIn.y * r)
+        val pOut = Offset(cur.x + uOut.x * r, cur.y + uOut.y * r)
+        if (i == 0) path.moveTo(pIn.x, pIn.y) else path.lineTo(pIn.x, pIn.y)
+        path.quadraticBezierTo(cur.x, cur.y, pOut.x, pOut.y)
+    }
+    path.close()
+    return path
+}
+
+@Composable
+private fun DroidLKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cellW: Dp,
+    gap: Dp,
+    rowH: Dp,
+    fontSize: TextUnit,
+    stroke: Boolean
+) {
+    val colors = LocalDroid.current
+    val density = LocalDensity.current
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val textColor by animateColorAsState(
+        if (pressed) colors.primary else colors.text,
+        Motion.fastSpatial(), label = "lKeyColor"
+    )
+    val wPx = with(density) { (cellW * 2 + gap).toPx() }
+    val hPx = with(density) { (rowH * 2 + gap).toPx() }
+    val x0Px = with(density) { (cellW + gap).toPx() }
+    val y0Px = with(density) { (rowH + gap).toPx() }
+    val rPx = with(density) { (cellW.value * 0.32f).coerceIn(6f, 12f).dp.toPx() }
+    val shape = remember(wPx, hPx, x0Px, y0Px, rPx) {
+        object : Shape {
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+                Outline.Generic(roundedLPath(size.width, size.height, x0Px, y0Px, rPx))
+        }
+    }
+    var m = modifier.clip(shape).background(if (pressed) colors.primary.copy(alpha = 0.18f) else Color.Transparent)
+    if (stroke) m = m.border(1.dp, colors.outline, shape)
+    Box(m.clickable(interactionSource = src, indication = null, onClick = onClick)) {
+        Box(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(rowH),
+            contentAlignment = Alignment.Center
+        ) {
+            DText(label, size = fontSize, color = textColor, weight = if (pressed) FontWeight.Bold else FontWeight.Medium, maxLines = 1, align = TextAlign.Center)
+        }
+    }
+}
 
 @Composable
 fun VirtualKeyboard(
@@ -467,49 +590,45 @@ fun VirtualKeyboard(
     var caps by remember { mutableStateOf(false) }
     var layer by remember { mutableStateOf(0) }
 
-    val rows = if (layer == 0) WIN_ABC_ROWS else WIN_SYM_ROWS
-    val cols = 15f
+    val placements = remember(layer) { buildKeyboard(layer) }
+    val cols = 16f
     val gapRatio = 0.16f
-    // 0.3.1：悬浮与非悬浮统一按悬浮样式排布（正方形键帽比例 + 铺满容器高度）
-    val squareKeys = true
-    val keyAspect = if (squareKeys) 1.0f else 0.74f
 
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
         val availPx = constraints.maxWidth.toFloat()
         val cellPx = availPx / (cols + (cols - 1f) * gapRatio)
         val gapPx = cellPx * gapRatio
-        val keyPx = cellPx * keyAspect
+        val boundedH = fillHeight && constraints.hasBoundedHeight && constraints.maxHeight in 1..100000
+        val rowHPx = if (boundedH) {
+            ((constraints.maxHeight - gapPx * 4f) / 5f).coerceAtLeast(with(density) { 12.dp.toPx() })
+        } else cellPx
         val cellDp = with(density) { cellPx.toDp() }
         val gapDp = with(density) { gapPx.toDp() }
-        val keyHeightDp = with(density) { keyPx.toDp() }
-        val keyRadius = (cellDp.value * (if (squareKeys) 0.32f else 0.27f)).coerceIn(6f, 12f).dp
+        val rowHDp = with(density) { rowHPx.toDp() }
+        val totalHDp = rowHDp * 5 + gapDp * 4
+        val keyRadius = (cellDp.value * 0.32f).coerceIn(6f, 12f).dp
         val innerPadPx = with(density) { 4.dp.toPx() }
 
-        // 收集两个图层所有可能出现的文字，按各自键宽（支持小数格）计算统一字号
-        val candidates = remember {
+        val candidates = remember(placements) {
             val list = ArrayList<Pair<String, Float>>()
-            fun add(text: String, slots: Float) { if (text.isNotEmpty()) list.add(text to slots) }
-            for (r in WIN_ABC_ROWS + WIN_SYM_ROWS) {
-                for (key in r) {
-                    val slots = key.weight
-                    when {
-                        key.send == EMPTY -> {}
-                        key.send == "__SHIFT__" -> add("Shift", slots)
-                        key.send == "__BAR__" -> add("▤", slots)
-                        key.send == "__CAPS__" -> add("Caps", slots)
-                        key.send == "__SYM__" -> {
-                            add("符号", slots); add("ABC", slots)
+            for (p in placements) {
+                val d = p.def
+                if (d.send == EMPTY) continue
+                val slots = p.w
+                when {
+                    d.send == "__SHIFT__" -> list.add("Shift" to slots)
+                    d.send == "__BAR__" -> list.add("▤" to slots)
+                    d.send == "__CAPS__" -> list.add("Caps" to slots)
+                    d.send == "__SYM__" -> { list.add("符号" to slots); list.add("ABC" to slots) }
+                    d.kind == KeyKind.CTRL -> list.add("Ctrl" to slots)
+                    d.kind == KeyKind.ALT -> list.add("Alt" to slots)
+                    else -> {
+                        list.add(d.label to slots)
+                        if (d.label.length == 1 && d.label[0] in 'a'..'z') {
+                            list.add(d.label.lowercase() to slots)
+                            list.add(d.label.uppercase() to slots)
                         }
-                        key.kind == KeyKind.CTRL -> add("Ctrl", slots)
-                        key.kind == KeyKind.ALT -> add("Alt", slots)
-                        key.label.length == 1 && key.label[0] in 'a'..'z' -> {
-                            add(key.label.lowercase(), slots)
-                            add(key.label.uppercase(), slots)
-                        }
-                        else -> {
-                            add(key.label, slots)
-                            key.shifted?.let { add(it, slots) }
-                        }
+                        d.shifted?.let { list.add(it to slots) }
                     }
                 }
             }
@@ -520,83 +639,83 @@ fun VirtualKeyboard(
             cellPx = cellPx,
             gapPx = gapPx,
             innerPaddingPx = innerPadPx,
-            capSp = if (squareKeys) 13.5f else 12.5f
+            capSp = 13.5f
         )
 
-        // 0.3.1 第 4 条：不再保留 24dp 顶栏，去掉按键高度上盖，5 行键均分容器高度填满
-        val boundedH = fillHeight && constraints.hasBoundedHeight && constraints.maxHeight in 1..100000
-        val outerPadPx = with(density) { 8.dp.toPx() }
-        val boundedKeyHeightPx = if (boundedH) {
-            val avail = constraints.maxHeight - outerPadPx - gapPx * (rows.size - 1)
-            maxOf(with(density) { 12.dp.toPx() }, avail / rows.size)
-        } else -1f
-        val keyHeightDpFinal = if (boundedKeyHeightPx > 0f) with(density) { boundedKeyHeightPx.toDp() } else keyHeightDp
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(gapDp)
-        ) {
-            rows.forEach { row ->
-                Row(
-                    Modifier.fillMaxWidth().height(keyHeightDpFinal),
-                    horizontalArrangement = Arrangement.spacedBy(gapDp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (key in row) {
-                        if (key.send == EMPTY) {
-                            Spacer(Modifier.weight(key.weight).height(keyHeightDpFinal))
-                            continue
-                        }
-                        val upper = shift xor caps
-                        val isLayerKey = key.send == "__SYM__"
-                        val isCaps = key.send == "__CAPS__"
-                        val isShift = key.send == "__SHIFT__"
-                        val active = (key.kind == KeyKind.CTRL && ctrl) || (key.kind == KeyKind.ALT && alt) ||
-                            (isShift && shift) || (isCaps && caps)
-                        val label = when {
-                            isLayerKey -> if (layer == 0) "符号" else "ABC"
-                            key.kind == KeyKind.CTRL -> "Ctrl"
-                            key.kind == KeyKind.ALT -> "Alt"
-                            key.label.length == 1 && key.label[0] in 'a'..'z' -> if (upper) key.label.uppercase() else key.label
-                            else -> key.label
-                        }
-                        DroidKey(
-                            label = label,
-                            modifier = Modifier.weight(key.weight),
-                            fg = colors.text,
-                            stroke = stroke,
-                            active = active,
-                            fontSize = fontSp.sp,
-                            height = keyHeightDpFinal,
-                            radius = keyRadius,
-                            onClick = {
-                                when {
-                                    key.send == "__BAR__" -> onBack()
-                                    key.kind == KeyKind.CTRL -> ctrl = !ctrl
-                                    key.kind == KeyKind.ALT -> alt = !alt
-                                    isShift -> shift = !shift
-                                    isCaps -> caps = !caps
-                                    isLayerKey -> layer = if (layer == 0) 1 else 0
-                                    else -> {
-                                        var text = key.send
-                                        if (layer == 0 && key.label.length == 1) {
-                                            val c = key.label[0]
-                                            if (c in 'a'..'z') {
-                                                text = if (upper) c.uppercaseChar().toString() else c.toString()
-                                            } else if (shift && key.shifted != null) {
-                                                text = key.shifted
-                                            }
-                                        }
-                                        deliverText(session, text, ctrl, alt)
-                                        if (ctrl || alt || shift) {
-                                            ctrl = false
-                                            alt = false
-                                            shift = false
-                                        }
-                                    }
-                                }
-                            }
-                        )
+        fun labelOf(key: KeyDef): String {
+            val isLayer = key.send == "__SYM__"
+            return when {
+                isLayer -> if (layer == 0) "符号" else "ABC"
+                key.kind == KeyKind.CTRL -> "Ctrl"
+                key.kind == KeyKind.ALT -> "Alt"
+                key.label.length == 1 && key.label[0] in 'a'..'z' -> {
+                    if (shift xor caps) key.label.uppercase() else key.label
+                }
+                else -> key.label
+            }
+        }
+
+        fun handleKey(key: KeyDef) {
+            val isLayer = key.send == "__SYM__"
+            val isCaps = key.send == "__CAPS__"
+            val isShift = key.send == "__SHIFT__"
+            when {
+                key.send == "__BAR__" -> onBack()
+                key.kind == KeyKind.CTRL -> ctrl = !ctrl
+                key.kind == KeyKind.ALT -> alt = !alt
+                isShift -> shift = !shift
+                isCaps -> caps = !caps
+                isLayer -> layer = if (layer == 0) 1 else 0
+                else -> {
+                    var text = key.send
+                    val upper = shift xor caps
+                    if (layer == 0 && key.label.length == 1) {
+                        val c = key.label[0]
+                        if (c in 'a'..'z') text = if (upper) c.uppercaseChar().toString() else c.toString()
+                        else if (shift && key.shifted != null) text = key.shifted
                     }
+                    deliverText(session, text, ctrl, alt)
+                    if (ctrl || alt || shift) {
+                        ctrl = false
+                        alt = false
+                        shift = false
+                    }
+                }
+            }
+        }
+
+        Box(Modifier.fillMaxWidth().height(totalHDp)) {
+            for (p in placements) {
+                if (p.def.send == EMPTY) continue
+                val xDp = with(density) { (p.col * (cellPx + gapPx)).toDp() }
+                val yDp = with(density) { (p.row * (rowHPx + gapPx)).toDp() }
+                val wDp = with(density) { (p.w * (cellPx + gapPx) - gapPx).toDp() }
+                val hDp = with(density) { (p.h * rowHPx + (p.h - 1) * gapPx).toDp() }
+                val active = (p.def.kind == KeyKind.CTRL && ctrl) || (p.def.kind == KeyKind.ALT && alt) ||
+                    (p.def.send == "__SHIFT__" && shift) || (p.def.send == "__CAPS__" && caps)
+                if (p.lShape) {
+                    DroidLKey(
+                        label = p.def.label,
+                        onClick = { handleKey(p.def) },
+                        modifier = Modifier.offset(xDp, yDp).width(wDp).height(hDp),
+                        cellW = cellDp,
+                        gap = gapDp,
+                        rowH = rowHDp,
+                        fontSize = fontSp.sp,
+                        stroke = stroke
+                    )
+                } else {
+                    DroidKey(
+                        label = labelOf(p.def),
+                        modifier = Modifier.offset(xDp, yDp).width(wDp),
+                        fg = colors.text,
+                        stroke = stroke,
+                        active = active,
+                        fontSize = fontSp.sp,
+                        height = hDp,
+                        radius = keyRadius,
+                        onClick = { handleKey(p.def) }
+                    )
                 }
             }
         }

@@ -353,8 +353,8 @@ fun TerminalScreen(
       BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         // 0.3.1 第 4 条：全局统一面板比例 —— 以横屏悬浮的 264 × 166 为基准，
         // 悬浮态 = 顶栏 34 + 键盘区；非悬浮态去掉顶栏，只保留同一比例的键盘区。
-        // 0.3.2 第 4 条：悬浮态保持 0.3.1 的统一全局比例；竖屏固定态面板左右边距与下方信息栏（8dp）对齐，
-        // 宽度铺满信息栏宽度，高度沿用同一 264×166 比例再去掉顶栏。
+        // 0.3.2 第 4 条：悬浮态保持 0.3.1 的统一全局比例；竖屏固定态面板左右边距与下方信息栏（8dp）对齐。
+        // 0.3.3 第 5 条：固定态统一为去掉顶栏后的 264:132（2:1）比例。
         val floatPanelW = if (landscape) {
             minOf(leftHalf - 12.dp, 264.dp).coerceAtLeast(188.dp)
         } else {
@@ -365,7 +365,8 @@ fun TerminalScreen(
         val vkFloatWidth = floatPanelW
         val floatBodyH = (termFloatH - termTopH - 4.dp).coerceAtLeast(96.dp)
         val fixedPanelW = if (landscape) floatPanelW else (maxWidth - 16.dp).coerceAtLeast(200.dp)
-        val termFixedH = fixedPanelW * (166f / 264f) - termTopH
+        // 0.3.3 第 5 条：横竖屏固定工具栏/键盘统一为与悬浮面板一致的 264:132（2:1）长宽比例
+        val termFixedH = fixedPanelW / 2f
         val landPanelW = fixedPanelW
         val landPanelH = termFixedH
         val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + floatPanelW + 8.dp

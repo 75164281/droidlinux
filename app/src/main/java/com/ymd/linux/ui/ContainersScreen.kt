@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -296,6 +297,7 @@ private fun ContainerCard(
     // 0.2.2 / 0.2.3：记录卡片在窗口中的位置、圆角、底色与描边色，进入终端时作为「卡片边缘扩散到全屏」动画的起点
     val density = LocalDensity.current
     val cardTint = cardGlassTint().copy(alpha = 1f)
+    var normalContentHeightPx by remember { mutableStateOf(0) }
     var cardRect by remember { mutableStateOf<Rect?>(null) }
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -351,88 +353,99 @@ private fun ContainerCard(
             animationSpec = tween((180 / animSpeed).toInt().coerceAtLeast(50)),
             label = "cardStopConfirm"
         ) { conf ->
-            if (conf) {
-                // 0.3.2 第 6 条：卡片原地淡入淡出切换成退出确认，不再弹对话框
-                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(36.dp).clip(squircle(12.dp)).background(colors.error.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) { DIcon(Icons.Rounded.Delete, tint = colors.error, size = 20.dp) }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            DText("停止运行？", size = 15.sp, weight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Spacer(Modifier.height(2.dp))
-                            DText(
-                                "将结束「${c.name}」的后台终端进程",
-                                size = 11.5.sp, color = colors.textDim, maxLines = 2
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = 10.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DChip("取消", selected = false, onClick = onCancelStop)
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            Modifier.clip(squircle(13.dp))
-                                .background(colors.error.copy(alpha = 0.9f))
-                                .droidClick(onConfirmStop)
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            DText("确认停止", size = 12.5.sp, color = Color.White, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        DistroLogoBadge(c.distroId, size = if (running) 46.dp else 44.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+            // 0.3.3 第 4 条：确认卡片与运行中卡片保持完全同宽同高，切换时只做淡入淡出
+            val fixedHeight = if (conf && normalContentHeightPx > 0) with(density) { normalContentHeightPx.toDp() } else null
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (fixedHeight != null) Modifier.height(fixedHeight)
+                        else Modifier.onSizeChanged { if (!conf) normalContentHeightPx = it.height }
+                    ),
+                contentAlignment = if (conf) Alignment.CenterStart else Alignment.TopStart
+            ) {
+                if (conf) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(46.dp).clip(squircle(15.dp)).background(colors.error.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) { DIcon(Icons.Rounded.Delete, tint = colors.error, size = 24.dp) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                DText("停止运行？", size = 15.sp, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Spacer(Modifier.height(2.dp))
                                 DText(
-                                    c.name,
-                                    size = if (running) 15.sp else 16.sp,
-                                    weight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    "将结束「${c.name}」的后台终端进程",
+                                    size = 11.5.sp, color = colors.textDim, maxLines = 2
                                 )
-                                if (running) {
-                                    Spacer(Modifier.width(8.dp))
-                                    Box(
-                                        Modifier.clip(squircle(8.dp)).background(colors.secondary.copy(alpha = 0.18f))
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        DText("运行中", size = 10.5.sp, color = colors.secondary, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = 10.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DChip("取消", selected = false, onClick = onCancelStop)
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                Modifier.clip(squircle(13.dp))
+                                    .background(colors.primary)
+                                    .droidClick(onConfirmStop)
+                                    .padding(horizontal = 16.dp, vertical = 7.dp)
+                            ) {
+                                DText("停止", size = 12.5.sp, color = colors.onPrimary, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DistroLogoBadge(c.distroId, size = if (running) 46.dp else 44.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    DText(
+                                        c.name,
+                                        size = if (running) 15.sp else 16.sp,
+                                        weight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (running) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            Modifier.clip(squircle(8.dp)).background(colors.secondary.copy(alpha = 0.18f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            DText("运行中", size = 10.5.sp, color = colors.secondary, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                        }
                                     }
                                 }
+                                Spacer(Modifier.height(2.dp))
+                                DText(
+                                    "${c.distroId} · ${c.pkg.uppercase()}",
+                                    size = 12.sp, color = colors.textDim, maxLines = 1
+                                )
+                                DText(
+                                    (if (sizeBytes >= 0) Store.fmtSize(sizeBytes) else "计算中…") + " · 创建于 $date",
+                                    size = 11.sp, color = colors.textDim.copy(alpha = 0.7f), maxLines = 1
+                                )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            DText(
-                                "${c.distroId} · ${c.pkg.uppercase()}",
-                                size = 12.sp, color = colors.textDim, maxLines = 1
-                            )
-                            DText(
-                                (if (sizeBytes >= 0) Store.fmtSize(sizeBytes) else "计算中…") + " · 创建于 $date",
-                                size = 11.sp, color = colors.textDim.copy(alpha = 0.7f), maxLines = 1
-                            )
+                            DIconButton(Icons.Rounded.MoreVert, onClick = onMenu, tint = colors.textDim, description = "更多")
                         }
-                        DIconButton(Icons.Rounded.MoreVert, onClick = onMenu, tint = colors.textDim, description = "更多")
-                    }
-                    if (running) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            DText("内存 ${stats.first} M", size = 11.5.sp, color = colors.textDim)
-                            Spacer(Modifier.width(12.dp))
-                            DText("CPU ${"%.0f".format(stats.second)}%", size = 11.5.sp, color = colors.textDim)
-                            Spacer(Modifier.weight(1f))
-                            DChip("悬浮窗", selected = false, onClick = onFloat)
-                            Spacer(Modifier.width(6.dp))
-                            DChip("停止", selected = true, onClick = onAskStop)
+                        if (running) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DText("内存 ${stats.first} M", size = 11.5.sp, color = colors.textDim)
+                                Spacer(Modifier.width(12.dp))
+                                DText("CPU ${"%.0f".format(stats.second)}%", size = 11.5.sp, color = colors.textDim)
+                                Spacer(Modifier.weight(1f))
+                                DChip("悬浮窗", selected = false, onClick = onFloat)
+                                Spacer(Modifier.width(6.dp))
+                                DChip("停止", selected = true, onClick = onAskStop)
+                            }
                         }
                     }
                 }
