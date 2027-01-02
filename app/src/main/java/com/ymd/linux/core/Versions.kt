@@ -11,7 +11,7 @@ import java.net.URL
 
 /**
  * 版本检索（0.1.0）：
- *  - 版本号实时读取，展开版本列表时再读取各版本大小（MB）；
+ *  - 版本号实时读取，展开版本列表时再读取各版本大小（MiB，界面只显示 M）；
  *  - 版本列表统一按从最新到最老排序（最新在最上、最老在最下）；
  *  - 镜像站改为「总开关 + 完整镜像根地址」，不再逐系统显示输入框；
  *  - 镜像站失败时自动回退到官方源；GitHub 托管的 rootfs 自动尝试国内可访问的加速节点；
@@ -21,7 +21,7 @@ object Versions {
 
     private val hrefRe = Regex("href=\"([^\"]+)\"")
     private const val LXC_DEFAULT = "https://sgp1mirror01.do.images.linuxcontainers.org"
-    private const val UA = "DroidLinux/0.1.2 (Android)"
+    private const val UA = "DroidLinux/0.2.0 (Android)"
 
     @Volatile private var lxcIndexCache: String? = null
     @Volatile private var lxcIndexTime: Long = 0L
@@ -156,7 +156,7 @@ object Versions {
         return 0L
     }
 
-    /** 并行读取版本列表里每个版本的大小（MB），仅在展开版本列表/进入详情时调用 */
+    /** 并行读取版本列表里每个版本的大小（MiB），仅在展开版本列表/进入详情时调用 */
     suspend fun fillSizes(d: Distro, list: List<VersionOption>): List<VersionOption> = withContext(Dispatchers.IO) {
         if (list.isEmpty()) return@withContext list
         coroutineScope {

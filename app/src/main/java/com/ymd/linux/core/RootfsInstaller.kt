@@ -425,7 +425,7 @@ object RootfsInstaller {
         b <= 0 -> ""
         b < 1024 -> "$b B"
         b < 1024 * 1024 -> String.format("%.1f KB", b / 1024.0)
-        else -> String.format("%.1f MB", b / 1048576.0)
+        else -> String.format("%.1f M", b / 1048576.0)
     }
 
     private fun open(url: String, rangeStart: Long = 0L): HttpURLConnection {
@@ -437,7 +437,7 @@ object RootfsInstaller {
             // 不设固定读取超时：慢速下载不被切断（断线由异常触发自动重连）
             c.readTimeout = 0
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "DroidLinux/0.1.2 (Android)")
+            c.setRequestProperty("User-Agent", "DroidLinux/0.2.0 (Android)")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (rangeStart > 0) c.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = c.responseCode

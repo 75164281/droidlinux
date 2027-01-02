@@ -2,62 +2,627 @@
   {
     "id": "git",
     "name": "Git",
-    "desc": "版本控制，几乎所有折腾的第一步",
-    "packages": { "apt": "git", "apk": "git", "pacman": "git", "dnf": "git" }
+    "desc": "分布式版本控制工具，折腾任何项目的第一步",
+    "category": "开发",
+    "packages": {
+      "apt": "git",
+      "apk": "git",
+      "pacman": "git",
+      "dnf": "git",
+      "zypper": "git",
+      "xbps": "git"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "curl",
-    "name": "curl / CA 证书",
-    "desc": "命令行下载工具 + HTTPS 根证书",
-    "packages": { "apt": "curl ca-certificates", "apk": "curl ca-certificates", "pacman": "curl ca-certificates", "dnf": "curl ca-certificates" }
+    "name": "curl + CA 证书",
+    "desc": "命令行下载工具与 HTTPS 根证书",
+    "category": "网络",
+    "packages": {
+      "apt": "curl ca-certificates",
+      "apk": "curl ca-certificates",
+      "pacman": "curl ca-certificates",
+      "dnf": "curl ca-certificates",
+      "zypper": "curl ca-certificates",
+      "xbps": "curl ca-certificates"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "wget",
+    "name": "Wget",
+    "desc": "经典命令行文件下载器",
+    "category": "网络",
+    "packages": {
+      "apt": "wget",
+      "apk": "wget",
+      "pacman": "wget",
+      "dnf": "wget",
+      "zypper": "wget",
+      "xbps": "wget"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "python",
     "name": "Python 3 + pip",
     "desc": "Python 运行环境与包管理器",
-    "packages": { "apt": "python3 python3-pip python3-venv", "apk": "python3 py3-pip", "pacman": "python python-pip", "dnf": "python3 python3-pip" }
+    "category": "开发",
+    "packages": {
+      "apt": "python3 python3-pip python3-venv",
+      "apk": "python3 py3-pip",
+      "pacman": "python python-pip",
+      "dnf": "python3 python3-pip",
+      "zypper": "python3 python3-pip",
+      "xbps": "python3 python3-pip"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "node",
     "name": "Node.js + npm",
     "desc": "JavaScript 运行环境",
-    "packages": { "apt": "nodejs npm", "apk": "nodejs npm", "pacman": "nodejs npm", "dnf": "nodejs npm" }
+    "category": "开发",
+    "packages": {
+      "apt": "nodejs npm",
+      "apk": "nodejs npm",
+      "pacman": "nodejs npm",
+      "dnf": "nodejs npm",
+      "zypper": "nodejs npm"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "vim",
     "name": "Vim",
     "desc": "终端里的老牌编辑器",
-    "packages": { "apt": "vim", "apk": "vim", "pacman": "vim", "dnf": "vim" }
+    "category": "编辑器",
+    "packages": {
+      "apt": "vim",
+      "apk": "vim",
+      "pacman": "vim",
+      "dnf": "vim",
+      "zypper": "vim",
+      "xbps": "vim"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "nano",
+    "name": "Nano",
+    "desc": "简单易上手的终端编辑器",
+    "category": "编辑器",
+    "packages": {
+      "apt": "nano",
+      "apk": "nano",
+      "pacman": "nano",
+      "dnf": "nano",
+      "zypper": "nano",
+      "xbps": "nano"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "neovim",
+    "name": "Neovim",
+    "desc": "现代化的 Vim 分支",
+    "category": "编辑器",
+    "packages": {
+      "apt": "neovim",
+      "apk": "neovim",
+      "pacman": "neovim",
+      "dnf": "neovim"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "build",
     "name": "编译工具链",
-    "desc": "gcc / g++ / make，用来编译源码",
-    "packages": { "apt": "build-essential", "apk": "build-base", "pacman": "base-devel", "dnf": "gcc gcc-c++ make" }
+    "desc": "gcc / g++ / make / binutils，用来编译源码",
+    "category": "开发",
+    "packages": {
+      "apt": "build-essential",
+      "apk": "build-base",
+      "pacman": "base-devel",
+      "dnf": "gcc gcc-c++ make binutils",
+      "zypper": "gcc gcc-c++ make binutils",
+      "xbps": "gcc make binutils"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "cmake",
+    "name": "CMake",
+    "desc": "跨平台构建系统生成器",
+    "category": "开发",
+    "packages": {
+      "apt": "cmake",
+      "apk": "cmake",
+      "pacman": "cmake",
+      "dnf": "cmake",
+      "zypper": "cmake",
+      "xbps": "cmake"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "gdb",
+    "name": "GDB 调试器",
+    "desc": "调试 C/C++ 等程序的命令行工具",
+    "category": "开发",
+    "packages": {
+      "apt": "gdb",
+      "apk": "gdb",
+      "pacman": "gdb",
+      "dnf": "gdb"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "clang",
+    "name": "Clang / LLVM",
+    "desc": "C/C++ 编译器与工具链",
+    "category": "开发",
+    "packages": {
+      "apt": "clang",
+      "apk": "clang",
+      "pacman": "clang",
+      "dnf": "clang"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "rust",
+    "name": "Rust + Cargo",
+    "desc": "Rust 编译器与包管理器",
+    "category": "开发",
+    "packages": {
+      "apt": "cargo rustc",
+      "apk": "cargo rust",
+      "pacman": "rust",
+      "dnf": "rust cargo"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "go",
+    "name": "Go 语言",
+    "desc": "Go 编译器与标准库工具链",
+    "category": "开发",
+    "packages": {
+      "apt": "golang-go",
+      "apk": "go",
+      "pacman": "go",
+      "dnf": "golang",
+      "zypper": "go",
+      "xbps": "go"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "java",
+    "name": "OpenJDK 17",
+    "desc": "Java 运行环境与开发工具（无界面）",
+    "category": "开发",
+    "packages": {
+      "apt": "openjdk-17-jdk-headless",
+      "apk": "openjdk17-jdk",
+      "pacman": "jdk-openjdk",
+      "dnf": "java-17-openjdk-devel"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "ssh",
     "name": "OpenSSH 服务",
     "desc": "sshd，可以从电脑 SSH 连进手机里的 Linux",
-    "packages": { "apt": "openssh-server", "apk": "openssh", "pacman": "openssh", "dnf": "openssh-server" }
+    "category": "网络",
+    "packages": {
+      "apt": "openssh-server",
+      "apk": "openssh",
+      "pacman": "openssh",
+      "dnf": "openssh-server"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "tmux",
     "name": "tmux",
     "desc": "终端复用，断线不丢会话",
-    "packages": { "apt": "tmux", "apk": "tmux", "pacman": "tmux", "dnf": "tmux" }
+    "category": "终端",
+    "packages": {
+      "apt": "tmux",
+      "apk": "tmux",
+      "pacman": "tmux",
+      "dnf": "tmux",
+      "zypper": "tmux",
+      "xbps": "tmux"
+    },
+    "extra": "",
+    "gui": false
   },
   {
     "id": "htop",
     "name": "htop",
-    "desc": "好看的进程/资源监视器",
-    "packages": { "apt": "htop", "apk": "htop", "pacman": "htop", "dnf": "htop" }
+    "desc": "好看的进程与资源监视器",
+    "category": "系统",
+    "packages": {
+      "apt": "htop",
+      "apk": "htop",
+      "pacman": "htop",
+      "dnf": "htop",
+      "zypper": "htop",
+      "xbps": "htop"
+    },
+    "extra": "",
+    "gui": false
   },
   {
-    "id": "codeserver",
-    "name": "code-server",
-    "desc": "网页版 VS Code（官方脚本安装，体积较大）",
-    "packages": {},
-    "extra": "curl -fsSL https://code-server.dev/install.sh | sh"
+    "id": "btop",
+    "name": "btop++",
+    "desc": "彩色终端系统资源监视器",
+    "category": "系统",
+    "packages": {
+      "apt": "btop",
+      "apk": "btop",
+      "pacman": "btop",
+      "dnf": "btop",
+      "xbps": "btop"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "neofetch",
+    "name": "Neofetch",
+    "desc": "在终端里展示系统信息的经典小工具",
+    "category": "系统",
+    "packages": {
+      "apt": "neofetch",
+      "apk": "neofetch",
+      "pacman": "neofetch",
+      "dnf": "neofetch",
+      "zypper": "neofetch"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "fastfetch",
+    "name": "Fastfetch",
+    "desc": "更快更现代的终端系统信息工具",
+    "category": "系统",
+    "packages": {
+      "apt": "fastfetch",
+      "apk": "fastfetch",
+      "pacman": "fastfetch",
+      "dnf": "fastfetch"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "ripgrep",
+    "name": "ripgrep",
+    "desc": "极快的递归文本搜索工具",
+    "category": "终端",
+    "packages": {
+      "apt": "ripgrep",
+      "apk": "ripgrep",
+      "pacman": "ripgrep",
+      "dnf": "ripgrep"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "fd",
+    "name": "fd",
+    "desc": "比 find 更友好的文件查找工具",
+    "category": "终端",
+    "packages": {
+      "apt": "fd-find",
+      "apk": "fd",
+      "pacman": "fd",
+      "dnf": "fd-find"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "fzf",
+    "name": "fzf",
+    "desc": "模糊搜索神器，配合管道使用",
+    "category": "终端",
+    "packages": {
+      "apt": "fzf",
+      "apk": "fzf",
+      "pacman": "fzf",
+      "dnf": "fzf"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "jq",
+    "name": "jq",
+    "desc": "命令行 JSON 处理器",
+    "category": "终端",
+    "packages": {
+      "apt": "jq",
+      "apk": "jq",
+      "pacman": "jq",
+      "dnf": "jq",
+      "zypper": "jq",
+      "xbps": "jq"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "tree",
+    "name": "tree",
+    "desc": "以树状图显示目录结构",
+    "category": "终端",
+    "packages": {
+      "apt": "tree",
+      "apk": "tree",
+      "pacman": "tree",
+      "dnf": "tree"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "unzip",
+    "name": "unzip / zip",
+    "desc": "压缩与解压 zip 文件",
+    "category": "终端",
+    "packages": {
+      "apt": "unzip zip",
+      "apk": "unzip zip",
+      "pacman": "unzip zip",
+      "dnf": "unzip zip"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "p7zip",
+    "name": "7-Zip",
+    "desc": "支持 7z 等格式的命令行压缩工具",
+    "category": "终端",
+    "packages": {
+      "apt": "p7zip-full",
+      "apk": "p7zip",
+      "pacman": "p7zip",
+      "dnf": "p7zip"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "rsync",
+    "name": "rsync",
+    "desc": "增量同步与备份文件",
+    "category": "终端",
+    "packages": {
+      "apt": "rsync",
+      "apk": "rsync",
+      "pacman": "rsync",
+      "dnf": "rsync"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "sqlite",
+    "name": "SQLite",
+    "desc": "轻量级单文件数据库命令行",
+    "category": "终端",
+    "packages": {
+      "apt": "sqlite3",
+      "apk": "sqlite",
+      "pacman": "sqlite",
+      "dnf": "sqlite"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "mc",
+    "name": "Midnight Commander",
+    "desc": "双栏终端文件管理器",
+    "category": "终端",
+    "packages": {
+      "apt": "mc",
+      "apk": "mc",
+      "pacman": "mc",
+      "dnf": "mc"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "zsh",
+    "name": "Zsh",
+    "desc": "功能强大的交互式 Shell",
+    "category": "终端",
+    "packages": {
+      "apt": "zsh",
+      "apk": "zsh",
+      "pacman": "zsh",
+      "dnf": "zsh"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "fish",
+    "name": "Fish Shell",
+    "desc": "开箱即用的友好 Shell",
+    "category": "终端",
+    "packages": {
+      "apt": "fish",
+      "apk": "fish",
+      "pacman": "fish",
+      "dnf": "fish"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "cowsay",
+    "name": "cowsay",
+    "desc": "用字符画奶牛说话的小玩具",
+    "category": "游戏",
+    "packages": {
+      "apt": "cowsay",
+      "apk": "cowsay",
+      "pacman": "cowsay",
+      "dnf": "cowsay"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "figlet",
+    "name": "FIGlet",
+    "desc": "把文字变成大号字符画",
+    "category": "游戏",
+    "packages": {
+      "apt": "figlet",
+      "apk": "figlet",
+      "pacman": "figlet",
+      "dnf": "figlet"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "cmatrix",
+    "name": "CMatrix",
+    "desc": "黑客帝国数字雨终端动画",
+    "category": "游戏",
+    "packages": {
+      "apt": "cmatrix",
+      "apk": "cmatrix",
+      "pacman": "cmatrix",
+      "dnf": "cmatrix"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "sl",
+    "name": "SL 蒸汽火车",
+    "desc": "敲错 ls 时开过一辆蒸汽小火车",
+    "category": "游戏",
+    "packages": {
+      "apt": "sl",
+      "apk": "sl",
+      "pacman": "sl",
+      "dnf": "sl"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "fortune",
+    "name": "Fortune",
+    "desc": "随机显示一句格言或冷笑话",
+    "category": "游戏",
+    "packages": {
+      "apt": "fortune-mod",
+      "apk": "fortune",
+      "pacman": "fortune-mod",
+      "dnf": "fortune-mod"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "nsnake",
+    "name": "Nsnake",
+    "desc": "终端里的贪吃蛇小游戏",
+    "category": "游戏",
+    "packages": {
+      "apt": "nsnake",
+      "apk": "nsnake",
+      "pacman": "nsnake"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "moon-buggy",
+    "name": "Moon Buggy",
+    "desc": "经典终端横版跳跃小游戏",
+    "category": "游戏",
+    "packages": {
+      "apt": "moon-buggy",
+      "apk": "moon-buggy",
+      "pacman": "moon-buggy"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "ninvaders",
+    "name": "NInvaders",
+    "desc": "终端版太空侵略者",
+    "category": "游戏",
+    "packages": {
+      "apt": "ninvaders",
+      "apk": "ninvaders",
+      "pacman": "ninvaders"
+    },
+    "extra": "",
+    "gui": false
+  },
+  {
+    "id": "gimp",
+    "name": "GIMP（图形界面）",
+    "desc": "图像编辑软件，需要 X11/Wayland 图形环境",
+    "category": "图形界面",
+    "packages": {
+      "apt": "gimp",
+      "apk": "gimp",
+      "pacman": "gimp",
+      "dnf": "gimp"
+    },
+    "extra": "",
+    "gui": true
+  },
+  {
+    "id": "firefox",
+    "name": "Firefox（图形界面）",
+    "desc": "浏览器，需要图形环境",
+    "category": "图形界面",
+    "packages": {
+      "apt": "firefox",
+      "apk": "firefox",
+      "pacman": "firefox",
+      "dnf": "firefox"
+    },
+    "extra": "",
+    "gui": true
   }
 ]

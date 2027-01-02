@@ -181,7 +181,7 @@ fun DistrosScreen(
     val direct = remember(distros) {
         distros.sortedWith(
             compareBy(
-                { when (it.id) { "fedora" -> 0; "ubuntu" -> 1; else -> 2 } },
+                { when (it.id) { "fedora" -> 0; "deepin" -> 1; "ubuntu" -> 2; else -> 3 } },
                 { it.name.lowercase(Locale.US) }
             )
         )
@@ -344,7 +344,7 @@ private fun DistroCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DText(d.name, size = 16.sp, weight = FontWeight.Bold, maxLines = 1)
-                    if (d.id == "fedora") {
+                    if (d.id == "fedora" || d.id == "deepin" || d.id == "ubuntu") {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.clip(squircle(50.dp)).background(colors.primary.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                             DText("置顶推荐", size = 10.sp, color = colors.primary, weight = FontWeight.Bold, maxLines = 1)
@@ -377,7 +377,7 @@ private fun DistroCard(
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outline.copy(alpha = 0.55f)))
                 Spacer(Modifier.height(10.dp))
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                    Modifier.fillMaxWidth().heightIn(max = 220.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (loading) {
@@ -407,12 +407,11 @@ private fun DistroCard(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier.size(58.dp, 30.dp).clip(squircle(8.dp)).background(colors.primary.copy(alpha = 0.10f))
-                                    .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, squircle(8.dp)) else Modifier),
-                                contentAlignment = Alignment.Center
-                            ) { DistroLogoBadge(d.id, size = 22.dp) }
-                            Spacer(Modifier.width(10.dp))
+                            // 0.2.0：版本列表每行左侧不再重复放发行版图标，改为图标主色的色点，更简约
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(10.dp).clip(squircle(5.dp)).background(distroAccent(d.id)))
+                            }
+                            Spacer(Modifier.width(6.dp))
                             Column(Modifier.weight(1f)) {
                                 DText(v.label, size = 13.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                                 DText(sub, size = 9.5.sp, color = colors.textDim, maxLines = 1)
@@ -442,25 +441,18 @@ private fun DistroCard(
                     enabled = chosen != null && !loading && !resolving,
                     modifier = Modifier.weight(1f)
                 )
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(squircle(14.dp))
-                        .background(colors.surfaceHigh.copy(alpha = 0.60f))
-                        .then(if (Settings.state.strokeEnabled) Modifier.border(1.dp, colors.outline, squircle(14.dp)) else Modifier)
-                        .droidClick {
-                            expanded = !expanded
-                            if (versions.isEmpty() && !loading) onOpenDetail()
-                        }
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DText("版本选择", size = 13.sp, color = colors.text, weight = FontWeight.SemiBold, maxLines = 1)
-                    Spacer(Modifier.width(4.dp))
-                    DIcon(Icons.Rounded.ExpandMore, contentDescription = if (expanded) "收起版本" else "展开版本", tint = colors.textDim, size = 19.dp, modifier = Modifier.graphicsLayer { rotationZ = arrow })
-                }
+                // 0.2.0：复用「下载最新版」的液态玻璃按钮样式作为版本选择展开按钮
+                DButton(
+                    text = "版本选择",
+                    onClick = {
+                        expanded = !expanded
+                        if (versions.isEmpty() && !loading) onOpenDetail()
+                    },
+                    icon = Icons.Rounded.ExpandMore,
+                    primary = false,
+                    height = 40.dp,
+                    modifier = Modifier.weight(1f)
+                )
             }
         } else {
             TaskProgress(task, onOpen = onOpen, onDismiss = onDismiss, onRetry = { onInstall(chosen) })
@@ -500,21 +492,16 @@ private fun DistroDetailPage(
     val chosen = selected ?: latest
     val isLatest = chosen != null && latest != null && chosen.label == latest.label && chosen.url == latest.url
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp, top = if (compact) 12.dp else 48.dp), verticalAlignment = Alignment.Top) {
-            BackChevron(onBack, Modifier.padding(top = 2.dp))
-            DistroLogoBadge(d.id, size = if (compact) 34.dp else 38.dp)
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                DText(d.name, size = if (compact) 24.sp else 27.sp, weight = FontWeight.SemiBold)
-                Box(Modifier.height(if (compact) 20.dp else 36.dp)) {
-                    DText(d.desc, size = 12.sp, color = colors.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // 0.2.0：二级页面统一使用与设置页相同的 BackHeader（同一个「<」、同一个标题中心/粗细/对齐）
+        BackHeader(
+            title = d.name,
+            subtitle = d.desc,
+            onBack = onBack,
+            leading = { DistroLogoBadge(d.id, size = if (compact) 34.dp else 38.dp) }
+        )
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             DCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
@@ -528,7 +515,7 @@ private fun DistroDetailPage(
                 } else {
                     MonetExpandContent(visible = true, contentPadding = PaddingValues(top = 6.dp)) {
                         Column(
-                            Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                            Modifier.fillMaxWidth().heightIn(max = 250.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             for ((idx, v) in sized.withIndex()) {
@@ -540,6 +527,10 @@ private fun DistroDetailPage(
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(8.dp).clip(squircle(4.dp)).background(distroAccent(d.id)))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
                                     DText(v.label, size = 13.sp, weight = if (isSel) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
                                     if (v.note.isNotBlank()) DText(v.note, size = 10.sp, color = colors.textDim)
                                     if (v.sizeText.isNotBlank()) {

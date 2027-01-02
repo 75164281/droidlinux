@@ -109,7 +109,7 @@ object Backup {
     fun export(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "DroidLinux")
-        root.put("version", "0.1.2")
+        root.put("version", "0.2.0")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("settings", settingsJson(Settings.state))
         val arr = JSONArray()
@@ -312,11 +312,13 @@ object Backup {
         return name
     }
 
-    /** 终端历史导出到 Download/DroidLinux/terminal_history/，返回文件名 */
-    fun exportTerminalHistory(ctx: Context): String {
-        val name = "DroidLinux-terminal-history-${stamp()}.txt"
+    /** 0.2.0：导出指定容器的终端历史到 Download/DroidLinux/terminal_history/，返回文件名 */
+    fun exportTerminalHistory(ctx: Context, containerId: String? = null, containerName: String? = null): String {
+        val safe = (containerName ?: "").replace(Regex("[^A-Za-z0-9._-]"), "_").trim('_').take(32)
+        val name = "DroidLinux-terminal-history" + (if (safe.isNotEmpty()) "-$safe" else "") + "-${stamp()}.txt"
+        val text = com.ymd.linux.term.TerminalHistory.textFor(containerId)
         Exports.saveToDownloads(ctx, "terminal_history", name, "text/plain") { out ->
-            out.write(com.ymd.linux.term.TerminalHistory.text().toByteArray(Charsets.UTF_8))
+            out.write(text.toByteArray(Charsets.UTF_8))
         }
         Logs.i("日志", "已导出终端历史：Download/DroidLinux/terminal_history/$name")
         return name

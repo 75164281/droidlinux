@@ -244,18 +244,22 @@ private fun ContainerCard(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
+                // 0.2.0：所有容器介绍统一固定为两行；大小按 MiB 计算并只显示 M
                 DText(
-                    "${c.distroId} · ${c.pkg} · " + (if (sizeBytes >= 0) Store.fmtSize(sizeBytes) else "计算中…"),
-                    size = 12.sp, color = colors.textDim
+                    "${c.distroId} · ${c.pkg.uppercase()}",
+                    size = 12.sp, color = colors.textDim, maxLines = 1
                 )
-                DText("创建于 $date", size = 11.sp, color = colors.textDim.copy(alpha = 0.7f))
+                DText(
+                    (if (sizeBytes >= 0) Store.fmtSize(sizeBytes) else "计算中…") + " · 创建于 $date",
+                    size = 11.sp, color = colors.textDim.copy(alpha = 0.7f), maxLines = 1
+                )
             }
             DIconButton(Icons.Rounded.MoreVert, onClick = onMenu, tint = colors.textDim, description = "更多")
         }
-        if (running && session != null) {
+        if (running) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                DText("内存 ${stats.first} MB", size = 11.5.sp, color = colors.textDim)
+                DText("内存 ${stats.first} M", size = 11.5.sp, color = colors.textDim)
                 Spacer(Modifier.width(12.dp))
                 DText("CPU ${"%.0f".format(stats.second)}%", size = 11.5.sp, color = colors.textDim)
                 Spacer(Modifier.weight(1f))

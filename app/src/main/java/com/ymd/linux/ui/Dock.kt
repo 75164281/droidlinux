@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Computer
@@ -39,6 +40,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -91,8 +93,9 @@ enum class DockTab(val label: String, val icon: androidx.compose.ui.graphics.vec
 private val LocalDockTabScale = staticCompositionLocalOf<() -> Float> { { 1f } }
 
 @Composable
-private fun DockTabContent(tab: DockTab) {
+private fun DockTabContent(tab: DockTab, selected: Boolean = false) {
     val colors = LocalDroid.current
+    val selectedTint = colors.primary
     val scale = LocalDockTabScale.current()
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -108,7 +111,7 @@ private fun DockTabContent(tab: DockTab) {
             DIcon(
                 icon = tab.icon,
                 contentDescription = tab.label,
-                tint = colors.text.copy(alpha = 0.84f),
+                tint = if (selected) selectedTint else colors.text.copy(alpha = 0.84f),
                 size = 21.dp
             )
         }
@@ -116,8 +119,8 @@ private fun DockTabContent(tab: DockTab) {
         DText(
             text = tab.label,
             size = 10.sp,
-            weight = FontWeight.Medium,
-            color = colors.text.copy(alpha = 0.80f),
+            weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) selectedTint else colors.text.copy(alpha = 0.80f),
             maxLines = 1,
             align = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -391,99 +394,18 @@ private fun VerticalLiquidDock(
     selected: DockTab,
     onSelect: (DockTab) -> Unit
 ) {
+    // 0.2.0 手机横屏左侧导航栏：沿用液态玻璃库的玻璃底，但去掉可拖动滑块与透镜动画，
+    // 只保留「点选 + 当前项高亮」功能，更简约。
     val tabs = DockTab.entries
-    val tabsCount = tabs.size
     val colors = LocalDroid.current
     val isLightTheme = !colors.dark
-    val accentColor = colors.primary
     val containerColor = if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.4f) else Color(0xFF121212).copy(alpha = 0.4f)
-    val tabsBackdrop = rememberLayerBackdrop()
-    val selectedOrdinal by rememberUpdatedState(selected.ordinal)
-    val selectAction by rememberUpdatedState(onSelect)
-
-    BoxWithConstraints(
-        Modifier
-            .systemGestureExclusion()
-            .width(60.dp)
-            .height(252.dp),
-        contentAlignment = Alignment.CenterStart
+    Box(
+        Modifier.systemGestureExclusion().width(60.dp).height(270.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val density = LocalDensity.current
-        // 竖直方向：总高 192（低于系统手势排除区 200dp 上限），去掉上下各 4dp 后 4 个滑块各 46dp，宽高保持正方形比例
-        val tabHeight = with(density) { (constraints.maxHeight.toFloat() - 8f.dp.toPx()) / tabsCount }
-        val latestTabHeight by rememberUpdatedState(tabHeight)
-        val offsetAnimation = remember { Animatable(0f) }
-        val maxHeightPx = constraints.maxHeight.toFloat()
-        val panelOffset by remember(density, maxHeightPx) {
-            derivedStateOf {
-                val fraction = (offsetAnimation.value / maxHeightPx).coerceIn(-1f, 1f)
-                with(density) { 4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction)) }
-            }
-        }
-        val animationScope = rememberCoroutineScope()
-        var currentIndex by remember { mutableIntStateOf(selected.ordinal) }
-
-        val dampedDragAnimation = remember(animationScope) {
-            DampedDragAnimation(
-                animationScope = animationScope,
-                initialValue = selected.ordinal.toFloat(),
-                valueRange = 0f..(tabsCount - 1).toFloat(),
-                visibilityThreshold = 0.001f,
-                initialScale = 1f,
-                pressedScale = 78f / 56f,
-                onDragStarted = {},
-                onDragStopped = {
-                    val targetIndex = targetValue.roundToInt().coerceIn(0, tabsCount - 1)
-                    currentIndex = targetIndex
-                    animateToValue(targetIndex.toFloat())
-                    animationScope.launch {
-                        offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
-                    }
-                },
-                onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.y / latestTabHeight).coerceIn(0f, (tabsCount - 1).toFloat())
-                    )
-                    animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.y)
-                    }
-                }
-            )
-        }
-
-        LaunchedEffect(selected.ordinal) {
-            if (currentIndex != selected.ordinal) currentIndex = selected.ordinal
-        }
-        LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { currentIndex }
-                .drop(1)
-                .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
-                    if (index != selectedOrdinal) selectAction(tabs[index])
-                }
-        }
-        LaunchedEffect(selected.ordinal) {
-            if (dampedDragAnimation.targetValue != selected.ordinal.toFloat() ||
-                abs(dampedDragAnimation.value - selected.ordinal) > 0.01f
-            ) {
-                if (currentIndex == selected.ordinal) {
-                    dampedDragAnimation.animateToValue(selected.ordinal.toFloat())
-                }
-            }
-        }
-
-        val interactiveHighlight = remember(animationScope) {
-            InteractiveHighlight(
-                animationScope = animationScope,
-                position = { size, _ ->
-                    Offset(size.width / 2f, (dampedDragAnimation.value + 0.5f) * latestTabHeight + panelOffset)
-                }
-            )
-        }
-
         Column(
             Modifier
-                .graphicsLayer { translationY = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
@@ -492,119 +414,30 @@ private fun VerticalLiquidDock(
                         blur(8f.dp.toPx())
                         lens(24f.dp.toPx(), 24f.dp.toPx())
                     },
-                    layerBlock = {
-                        val progress = dampedDragAnimation.pressProgress
-                        val scale = lerpFloat(1f, 1f + 16f.dp.toPx() / size.width, progress)
-                        scaleX = scale
-                        scaleY = scale
-                    },
                     onDrawSurface = { drawRect(containerColor) }
                 )
-                .then(interactiveHighlight.modifier)
-                .width(60f.dp)
-                .height(252f.dp)
-                .padding(4f.dp),
+                .width(60.dp)
+                .height(270.dp)
+                .padding(4.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
         ) {
-            tabs.forEachIndexed { index, tab ->
+            tabs.forEach { tab ->
+                val sel = tab == selected
+                val shape = Capsule()
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .droidClick { currentIndex = index },
+                        .padding(vertical = 2.dp)
+                        .clip(shape)
+                        .background(if (sel) colors.primary.copy(alpha = 0.16f) else Color.Transparent)
+                        .droidClick { onSelect(tab) },
                     contentAlignment = Alignment.Center
-                ) { DockTabContent(tab) }
-            }
-        }
-
-        CompositionLocalProvider(
-            LocalDockTabScale provides { lerpFloat(1f, 1.2f, dampedDragAnimation.pressProgress) }
-        ) {
-            Column(
-                Modifier
-                    .clearAndSetSemantics {}
-                    .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
-                    .graphicsLayer { translationY = panelOffset }
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { Capsule() },
-                        effects = {
-                            val progress = dampedDragAnimation.pressProgress
-                            vibrancy()
-                            blur(8f.dp.toPx())
-                            lens(24f.dp.toPx() * progress, 24f.dp.toPx() * progress)
-                        },
-                        highlight = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
-                        },
-                        onDrawSurface = { drawRect(containerColor) }
-                    )
-                    .then(interactiveHighlight.modifier)
-                    .width(52f.dp)
-                    .height(252f.dp)
-                    .padding(vertical = 4f.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-            ) {
-                tabs.forEach { tab ->
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) { DockTabContent(tab) }
+                ) {
+                    DockTabContent(tab, selected = sel)
                 }
             }
         }
-
-        Box(
-            Modifier
-                .padding(horizontal = 4f.dp, vertical = 4f.dp)
-                .graphicsLayer { translationY = dampedDragAnimation.value * latestTabHeight + panelOffset }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
-                    shape = { Capsule() },
-                    effects = {
-                        val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            10f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
-                            chromaticAberration = true
-                        )
-                    },
-                    highlight = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = progress)
-                    },
-                    shadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = progress)
-                    },
-                    innerShadow = {
-                        val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(radius = 8f.dp * progress, alpha = progress)
-                    },
-                    layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                        val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).coerceIn(-0.2f, 0.2f)
-                    },
-                    onDrawSurface = {
-                        val progress = dampedDragAnimation.pressProgress
-                        drawRect(
-                            if (isLightTheme) Color.Black.copy(0.1f) else Color.White.copy(0.1f),
-                            alpha = 1f - progress
-                        )
-                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
-                    }
-                )
-                .width(52f.dp)
-                .fillMaxHeight(1f / tabsCount)
-        )
     }
 }
 

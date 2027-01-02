@@ -250,9 +250,9 @@ object Runtime {
             if (cmd.isNotEmpty()) steps += cmd
         }
         if (r.extra.isNotBlank()) steps += r.extra
-        if (steps.isEmpty()) return listOf(shell, "-l")
-        val script = steps.joinToString(" && ") +
-            "; echo; echo '[完成] 安装结束，已回到终端'; exec " + shell + " -l"
+        if (steps.isEmpty()) return emptyList()
+        // 0.2.0 静默安装：执行完包管理命令就退出会话，不再 exec 交互式 shell
+        val script = steps.joinToString(" && ") + "; code=\$?; echo; echo \"[静默安装结束] exit=\$code\"; exit \$code"
         return listOf(shell, "-c", script)
     }
 

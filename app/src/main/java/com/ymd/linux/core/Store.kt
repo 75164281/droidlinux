@@ -103,11 +103,11 @@ object Store {
         return total
     }
 
-    /** 把字节数变成 "123 MB" 这种人类可读的文本 */
+    /** 把字节数变成 "123 M" 这种人类可读的文本 */
     fun fmtSize(b: Long): String = when {
         b < 1024 -> "$b B"
-        b < 1024 * 1024 -> String.format("%.1f KB", b / 1024.0)
-        b < 1024L * 1024 * 1024 -> String.format("%.1f MB", b / 1048576.0)
-        else -> String.format("%.2f GB", b / 1073741824.0)
+        b < 1024 * 1024 -> String.format("%.1f K", b / 1024.0)
+        b < 1024L * 1024 * 1024 -> String.format("%.1f M", b / 1048576.0)
+        else -> String.format("%.2f G", b / 1073741824.0)
     }
 }

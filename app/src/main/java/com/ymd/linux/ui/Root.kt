@@ -119,8 +119,11 @@ fun DroidRoot() {
             var activeSession by remember { mutableStateOf<TerminalSession?>(null) }
             var floatingId by remember { mutableStateOf<String?>(null) }
 
+            fun runningSessions(): List<TerminalSession> =
+                sessions.filter { it.state == TerminalSession.State.RUNNING || it.state == TerminalSession.State.STARTING }
+
             fun orderedSessions(): List<TerminalSession> {
-                val running = sessions.filter { it.state == TerminalSession.State.RUNNING || it.state == TerminalSession.State.STARTING }
+                val running = runningSessions()
                 val rest = sessions.filter { !running.contains(it) }
                 return running + rest
             }
@@ -154,12 +157,18 @@ fun DroidRoot() {
 
             fun toggleFloatingFor(c: Container) {
                 val s = sessions.firstOrNull { it.container.id == c.id } ?: return
+                // 0.2.0：悬浮窗只能打开正在运行/启动中的容器，已退出的会话不允许弹出悬浮窗
+                if (s.state != TerminalSession.State.RUNNING && s.state != TerminalSession.State.STARTING) {
+                    Logs.w("终端", "容器 ${c.name} 当前未运行，无法打开悬浮窗")
+                    return
+                }
                 floatingId = if (floatingId == c.id) null else c.id
                 if (floatingId != null && activeSession === s) activeSession = null
             }
 
             fun cycleFloating() {
-                val list = orderedSessions()
+                // 悬浮窗切换只在正在运行的容器之间循环
+                val list = runningSessions()
                 if (list.isEmpty()) { floatingId = null; return }
                 val curIdx = list.indexOfFirst { it.container.id == floatingId }
                 val next = list[(curIdx + 1).mod(list.size)]
@@ -167,6 +176,8 @@ fun DroidRoot() {
             }
 
             val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+            // 0.2.0：只有手机横屏才使用左侧导航栏；平板/折叠屏/大屏无论横竖都保持底部导航栏
+            val isPhoneLandscape = isLandscape && cfg.smallestScreenWidthDp < 600
             val contentBottom = 6.dp
             val runningMap = sessions.associateBy { it.container.id }
 
@@ -179,7 +190,7 @@ fun DroidRoot() {
                     // 页面内容层：底部统一使用较长隐形边界（不再叠加上短边界），无任何分界线
                     Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
                         Box(
-                            if (isLandscape) Modifier
+                            if (isPhoneLandscape) Modifier
                                 .fillMaxSize()
                                 .navigationBarsPadding()
                                 .padding(start = 76.dp, bottom = 6.dp)
@@ -214,7 +225,10 @@ fun DroidRoot() {
                                             tabIndex = DockTab.SETTINGS.ordinal
                                         }
                                     )
-                                    DockTab.SOFTWARE.ordinal -> Box(Modifier.fillMaxSize())
+                                    DockTab.SOFTWARE.ordinal -> SoftwareScreen(
+                                        bottomPadding = contentBottom,
+                                        running = runningMap
+                                    )
                                     else -> SettingsScreen(
                                         bottomPadding = contentBottom,
                                         requestedPage = settingsPageRequest,
@@ -230,11 +244,12 @@ fun DroidRoot() {
                     AnimatedContent(
                         targetState = cur,
                         transitionSpec = {
-                            (fadeIn(tween(220, easing = Motion.EmphasizedDecelerate)) + androidx.compose.animation.scaleIn(
-                                initialScale = 0.97f, animationSpec = tween(240, easing = Motion.EmphasizedDecelerate)
+                            // 0.2.0：容器卡片放大进入全屏终端；退出时反向缩回，非线性缓动且略放慢
+                            (fadeIn(tween(280, easing = Motion.EmphasizedDecelerate)) + androidx.compose.animation.scaleIn(
+                                initialScale = 0.84f, animationSpec = tween(440, easing = Motion.EmphasizedDecelerate)
                             )) togetherWith
-                                (fadeOut(tween(140)) + androidx.compose.animation.scaleOut(
-                                    targetScale = 0.98f, animationSpec = tween(160, easing = Motion.Emphasized)
+                                (fadeOut(tween(240, easing = Motion.Emphasized)) + androidx.compose.animation.scaleOut(
+                                    targetScale = 0.84f, animationSpec = tween(360, easing = Motion.Emphasized)
                                 ))
                         },
                         label = "terminalOverlay",
@@ -266,8 +281,8 @@ fun DroidRoot() {
                         }
                     }
                     if (cur == null) {
-                        // Dock
-                        if (isLandscape) {
+                        // Dock：0.2.0 仅手机横屏使用左侧液态玻璃导航栏（无拖动滑块，仅选中）；其余全部底部导航
+                        if (isPhoneLandscape) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
@@ -303,9 +318,14 @@ fun DroidRoot() {
                     if (fs != null && fs !== activeSession) {
                         FloatingTerminalWindow(
                             session = fs,
-                            allSessions = orderedSessions(),
+                            allSessions = runningSessions(),
                             onCycle = { cycleFloating() },
-                            // 0.0.9：悬浮窗右上角 × 只关闭悬浮窗，不结束后台终端会话
+                            onFullScreen = {
+                                // 0.2.0：回到全屏终端样式
+                                floatingId = null
+                                activeSession = fs
+                            },
+                            // 0.2.0：关闭按钮在左上角，只关闭悬浮窗，不结束后台终端会话
                             onClose = {
                                 Logs.i("终端", "关闭悬浮窗（后台会话继续运行）：${fs.container.name}")
                                 floatingId = null

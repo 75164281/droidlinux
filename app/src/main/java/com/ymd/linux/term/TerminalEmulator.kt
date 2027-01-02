@@ -268,6 +268,32 @@ class TerminalEmulator(rows: Int, cols: Int) {
         }
     }
 
+    /**
+     * 0.2.0：把上一次会话保存的纯文本历史追加到当前历史缓冲区末尾（当前屏幕上方）。
+     * 每行按当前列数裁切/补空格，颜色用默认色；返回成功追加的行数。
+     */
+    fun prependHistoryText(text: String): Int = synchronized(this) {
+        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        var added = 0
+        val limit = if (maxHistory > 0) maxHistory else Int.MAX_VALUE
+        for (line in lines) {
+            if (line.isEmpty() && added == 0) continue
+            val charsArr = CharArray(cols) { ' ' }
+            val fgArr = IntArray(cols) { COLOR_DEFAULT }
+            val bgArr = IntArray(cols) { COLOR_DEFAULT }
+            val attrArr = ByteArray(cols)
+            for (x in 0 until minOf(cols, line.length)) charsArr[x] = line[x]
+            history.addLast(Hist(charsArr, fgArr, bgArr, attrArr))
+            added++
+            while (history.size > limit) history.removeFirst()
+        }
+        if (added > 0) {
+            scrollOffset = minOf(history.size, rows)
+            revision++
+        }
+        added
+    }
+
     /** 返回历史行数 */
     fun historySize(): Int = synchronized(this) {
         if (altActive) 0 else history.size

@@ -219,10 +219,10 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
 fun BackChevron(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDroid.current
     Box(
-        modifier.size(36.dp).clip(squircle(12.dp)).droidClick(onClick),
+        modifier.size(38.dp).clip(squircle(12.dp)).droidClick(onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(15.dp, 25.dp)) {
+        Canvas(Modifier.size(14.dp, 24.dp)) {
             val sw = 2.3.dp.toPx()
             drawLine(colors.text, Offset(size.width * 0.82f, size.height * 0.06f), Offset(size.width * 0.16f, size.height * 0.5f), sw, StrokeCap.Round)
             drawLine(colors.text, Offset(size.width * 0.16f, size.height * 0.5f), Offset(size.width * 0.82f, size.height * 0.94f), sw, StrokeCap.Round)
@@ -231,17 +231,27 @@ fun BackChevron(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BackHeader(title: String, subtitle: String, onBack: () -> Unit) {
+fun BackHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    leading: (@Composable () -> Unit)? = null
+) {
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (compact) 82.dp else 136.dp)
             .padding(start = 8.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp),
         verticalAlignment = Alignment.Top
     ) {
-        BackChevron(onBack, Modifier.padding(top = 2.dp))
+        // 0.2.0：返回「<」与标题行同高（38dp）居中对齐，所有二级页面共用同一个标题样式/粗细/中心线
+        BackChevron(onBack)
+        if (leading != null) {
+            Spacer(Modifier.width(4.dp))
+            Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) { leading() }
+        }
         Spacer(Modifier.width(4.dp))
         Column {
-            DText(title, size = 30.sp, weight = FontWeight.SemiBold)
+            DText(title, size = 30.sp, weight = FontWeight.SemiBold, lineHeight = 38.sp, maxLines = 1)
             Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
             Box(Modifier.height(if (compact) 20.dp else 36.dp)) {
                 DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
@@ -401,7 +411,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
             onToggle = { monetOpen = !monetOpen }
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                Modifier.fillMaxWidth().heightIn(max = 240.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (p in DroidPalette.MONET_PRESETS) {
@@ -540,7 +550,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                 if (dirOpen) {
                     Spacer(Modifier.height(6.dp))
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 210.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                        Modifier.fillMaxWidth().heightIn(max = 210.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         for ((idx, label) in GRAD_DIR_LABELS.withIndex()) {
@@ -665,10 +675,9 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
 private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit, onEditValue: (String) -> Unit = {}) {
     val colors = LocalDroid.current
     Group("卡片") {
-        SwitchLine("纯色模式（关闭全部透明与磨砂计算）", s.pureColorMode) { v -> Settings.update { it.copy(pureColorMode = v) } }
-        Spacer(Modifier.height(4.dp))
-        DText("透明度每 0.1s 结算一次；磨砂按性能自动选择 0.5 / 1 / 2s 节流刷新", size = 10.5.sp, color = colors.textDim)
-        Spacer(Modifier.height(8.dp))
+        // 0.2.0：外观卡片只保留「透明度」，移除纯色模式与磨砂度
+        DText("卡片透明度", size = 11.sp, color = colors.textDim)
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             DText("透明度", size = 13.sp, modifier = Modifier.width(48.dp))
             DSlider(
@@ -680,20 +689,8 @@ private fun CardSettingsGroup(s: AppSettings, onPickCard: () -> Unit, onEditValu
             Spacer(Modifier.width(8.dp))
             DText("${(s.cardAlpha * 100).toInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp).droidClick { onEditValue("cardAlpha") })
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DText("磨砂度", size = 13.sp, modifier = Modifier.width(48.dp))
-            DSlider(
-                value = s.cardBlur,
-                onChange = { v -> Settings.update { it.copy(cardBlur = v) } },
-                range = 0f..40f,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            DText("${s.cardBlur.toInt()}", size = 12.sp, color = colors.primary, modifier = Modifier.width(38.dp).droidClick { onEditValue("cardBlur") })
-        }
         SwitchLine("跟随主题色", s.cardFollowTheme) { v -> Settings.update { it.copy(cardFollowTheme = v) } }
         Spacer(Modifier.height(4.dp))
-        DText("卡片外观默认关闭透明和磨砂；打开纯色模式后以上滑块不参与计算。", size = 10.5.sp, color = colors.textDim)
         Spacer(Modifier.height(4.dp))
         val effectiveCardColor = when {
             s.cardColor != 0 -> Color(s.cardColor)
@@ -985,7 +982,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DText("只列出主页推荐系统；留空表示使用内置默认镜像站。所有地址只接受 http(s):// 开头的完整根地址。", size = 11.sp, color = colors.textDim)
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for ((id, name) in editList) {
@@ -1016,7 +1013,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.1.2 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.2.0 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
@@ -1157,7 +1154,7 @@ private fun AdbShellPage(bottomPadding: Dp, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 260.dp).verticalScroll(rememberScrollState()).scrollIsolation()
+                Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 260.dp).scrollIsolation().verticalScroll(rememberScrollState())
                     .clip(squircle(14.dp)).background(Color(0xFF050807)).padding(10.dp)
             ) {
                 DText(output.ifBlank { "输出会显示在这里…" }, size = 11.5.sp, color = Color(0xFFDDEBDD), family = androidx.compose.ui.text.font.FontFamily.Monospace)

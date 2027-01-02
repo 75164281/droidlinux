@@ -17,7 +17,7 @@ data class VersionOption(
     val sizeBytes: Long = 0L
 ) {
     val sizeMb: Int get() = if (sizeBytes > 0) ((sizeBytes + 1024L * 1024L - 1) / (1024L * 1024L)).toInt() else 0
-    val sizeText: String get() = if (sizeBytes > 0) "${sizeMb} MB" else ""
+    val sizeText: String get() = if (sizeBytes > 0) "${sizeMb} M" else ""
 }
 
 /** 一个可下载的 Linux 发行版（来自 assets/catalog.json） */
@@ -44,7 +44,9 @@ data class Recipe(
     val name: String,
     val desc: String,
     val packages: Map<String, String>,
-    val extra: String
+    val extra: String,
+    val category: String = "工具",
+    val gui: Boolean = false
 )
 
 /** 一个已经创建好的容器 */
@@ -113,7 +115,7 @@ object Catalog {
                     pk[k] = po.optString(k)
                 }
             }
-            out.add(Recipe(o.getString("id"), o.getString("name"), o.optString("desc"), pk, o.optString("extra")))
+            out.add(Recipe(o.getString("id"), o.getString("name"), o.optString("desc"), pk, o.optString("extra"), o.optString("category", "工具"), o.optBoolean("gui", false)))
         }
         return out
     }

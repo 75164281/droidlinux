@@ -444,7 +444,8 @@ fun DChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Boolean = false
+    accent: Boolean = false,
+    compact: Boolean = false
 ) {
     val colors = LocalDroid.current
     val shape = squircle(13.dp)
@@ -464,10 +465,10 @@ fun DChip(
         m = m.border(1.dp, if (selected) chipAccent.copy(alpha = 0.55f) else colors.outline.copy(alpha = 0.55f), shape)
     }
     Box(
-        m.droidClick(onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        m.droidClick(onClick).padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 3.dp else 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        DText(text, color = fg, size = 12.5.sp, weight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        DText(text, color = fg, size = if (compact) 10.5.sp else 12.5.sp, weight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -1078,7 +1079,8 @@ fun DTextField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     singleLine: Boolean = true,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    compact: Boolean = false
 ) {
     val colors = LocalDroid.current
     val shape = squircle(16.dp)
@@ -1086,7 +1088,7 @@ fun DTextField(
         value = value,
         onValueChange = onChange,
         singleLine = singleLine,
-        textStyle = TextStyle(color = colors.text, fontSize = 15.sp),
+        textStyle = TextStyle(color = colors.text, fontSize = if (compact) 12.sp else 15.sp),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = modifier,
@@ -1097,10 +1099,10 @@ fun DTextField(
                     .clip(shape)
                     .background(colors.surfaceHigh.copy(alpha = 0.68f))
                     .then(if (safeStrokeEnabled()) Modifier.border(1.dp, colors.outline, shape) else Modifier)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 5.dp else 12.dp)
             ) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    DText(placeholder, color = colors.textDim, size = 15.sp)
+                    DText(placeholder, color = colors.textDim, size = if (compact) 12.sp else 15.sp)
                 }
                 inner()
             }

@@ -31,8 +31,8 @@ object KeybarConfig {
     /** 强调的是第 4 行（下标 3） */
     const val ACCENT_ROW = 3
 
-    /** 最少行数：前两行功能键 + 一行功能栏 */
-    const val MIN_ROWS = 3
+    /** 0.2.0：允许删光全部行，也可任意增加 */
+    const val MIN_ROWS = 0
     const val COLS = 7
 
     fun defaultEncoded(): String = encode(DEFAULT_ROWS)
@@ -57,7 +57,7 @@ object KeybarConfig {
                 for (j in 0 until COLS) row.add(if (j < ra.length()) ra.optString(j, "") else "")
                 rows.add(row)
             }
-            if (rows.size < MIN_ROWS) DEFAULT_ROWS else rows
+            rows
         } catch (_: Throwable) {
             DEFAULT_ROWS
         }

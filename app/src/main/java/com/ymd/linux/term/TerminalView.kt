@@ -148,7 +148,7 @@ fun TerminalView(
                     var totalDx = 0f
                     var totalDy = 0f
                     var accumHistory = 0f
-                    var mode = 0 // 0=待判定 1=缩放 2=横向切换 3=上滑历史 4=已触发切换
+                    var mode = 0 // 0=待判定 1=缩放 2=横向切换 3=上滑历史 4=已触发切换 5=下滑找回上次历史
                     val zoomStartThreshold = 0.12f
                     val historyStartPx = 28.dp.toPx()
                     val switchDistancePx = 90.dp.toPx()
@@ -184,6 +184,9 @@ fun TerminalView(
                                 } else if (totalDy <= -historyStartPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.15f) {
                                     mode = 3
                                     accumHistory = totalDy
+                                } else if (totalDy >= historyStartPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.15f) {
+                                    mode = 5
+                                    TerminalHistory.restorePrevious(session)
                                 }
                             }
                             when (mode) {

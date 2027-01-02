@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,12 +40,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ymd.linux.core.Container
 import com.ymd.linux.core.KeybarConfig
+import com.ymd.linux.core.Store
 import com.ymd.linux.core.Settings
 import com.ymd.linux.term.TerminalHistory
 import com.ymd.linux.ui.theme.DroidPalette
 import com.ymd.linux.ui.theme.LocalDroid
 import com.ymd.linux.ui.theme.TerminalPalettes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -88,7 +93,12 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
     var palettePicker by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var exportPick by remember { mutableStateOf(false) }
+    var containers by remember { mutableStateOf<List<Container>>(emptyList()) }
     var fontSizeEdit by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        containers = withContext(Dispatchers.IO) { runCatching { Store.list() }.getOrDefault(emptyList()) }
+    }
     val rows = remember(s.keybarRows) { KeybarConfig.decode(s.keybarRows) }
 
     fun saveRows(newRows: List<List<String>>) {
@@ -147,7 +157,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
             }
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).scrollIsolation(),
+                Modifier.fillMaxWidth().heightIn(max = 220.dp).scrollIsolation().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for ((id, name) in TerminalPalettes.presets) {
@@ -215,11 +225,10 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                 DButton(
                     "导出历史",
                     onClick = {
-                        if (TerminalHistory.text().isBlank()) {
+                        if (TerminalHistory.text().isBlank() && containers.none { TerminalHistory.textFor(it.id).isNotBlank() }) {
                             Toast.makeText(ctx, "暂无终端历史", Toast.LENGTH_SHORT).show()
                         } else {
-                            val name = com.ymd.linux.core.Backup.exportTerminalHistory(ctx)
-                            Toast.makeText(ctx, "终端历史已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                            exportPick = true
                         }
                     },
                     primary = false,
@@ -251,7 +260,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
         }
 
         // ---------------- 键盘栏自定义 ----------------
-        DSectionTitle("键盘栏")
+        DSectionTitle("工具栏 / 键盘栏")
         DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
             TermSwitchLine("隐藏按键栏", s.keybarHidden) { v -> Settings.update { it.copy(keybarHidden = v) } }
             TermSwitchLine("按键描边", s.keyStroke) { v -> Settings.update { it.copy(keyStroke = v) } }
@@ -271,7 +280,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                         size = 12.sp, color = colors.textDim,
                         weight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
                     )
-                    if (rows.size > KeybarConfig.MIN_ROWS && r >= KeybarConfig.ACCENT_ROW) {
+                    if (true) {
                         DChip("删除此行", selected = false, onClick = {
                             val nr = rows.toMutableList()
                             nr.removeAt(r)
@@ -323,6 +332,47 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
         }
     }
 
+    // 0.2.0：选择容器导出历史
+    if (exportPick) {
+        DDialog(onDismiss = { exportPick = false }, title = "选择容器导出历史") {
+            Column(Modifier.scrollIsolation().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(squircle(12.dp)).background(colors.surfaceHigh.copy(alpha = 0.55f))
+                        .droidClick {
+                            val name = com.ymd.linux.core.Backup.exportTerminalHistory(ctx, null, "latest")
+                            exportPick = false
+                            Toast.makeText(ctx, "终端历史已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                        }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DText("当前 / 最近一次会话", size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    DText("${TerminalHistory.text().lines().size} 行", size = 10.5.sp, color = colors.textDim)
+                }
+                for (c in containers) {
+                    val hist = TerminalHistory.textFor(c.id)
+                    Row(
+                        Modifier.fillMaxWidth().clip(squircle(12.dp)).background(colors.surfaceHigh.copy(alpha = 0.40f))
+                            .droidClick {
+                                if (hist.isBlank()) {
+                                    Toast.makeText(ctx, "这个容器还没有保存的历史", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val name = com.ymd.linux.core.Backup.exportTerminalHistory(ctx, c.id, c.name)
+                                    exportPick = false
+                                    Toast.makeText(ctx, "终端历史已导出到 Download/DroidLinux/terminal_history/$name", Toast.LENGTH_LONG).show()
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            DText(c.name, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                            DText(if (hist.isBlank()) "暂无保存的历史" else "${hist.lines().size} 行", size = 10.5.sp, color = colors.textDim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // 清除历史二次确认
     if (confirmClearHistory) {
         DDialog(onDismiss = { confirmClearHistory = false }, title = "清除终端历史") {
@@ -350,7 +400,7 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
         val cur = rows.getOrNull(r)?.getOrElse(c) { "" } ?: ""
         var custom by remember(r, c) { mutableStateOf("") }
         DDialog(onDismiss = { editing = null }, title = "第 ${r + 1} 行 · 第 ${c + 1} 格") {
-            Column(Modifier.verticalScroll(rememberScrollState()).scrollIsolation(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.scrollIsolation().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DChip("留空", selected = cur.isEmpty(), onClick = {
                         val nr = rows.map { it.toMutableList() }

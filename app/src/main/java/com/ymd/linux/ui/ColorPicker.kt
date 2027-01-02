@@ -83,18 +83,21 @@ fun ColorPickerDialog(
     val working = Color(currentArgb())
     val original = Color(initialColor)
 
-    val maxPickerHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
+    // 0.2.0：取消/使用按钮固定在弹窗底部不随内容滚动；可滚动取色区高度自适应剩余空间，
+    // 即使系统字体调大也能直接看到并点到两个按钮，且不会超出卡片范围。
+    val maxPickerHeight = (LocalConfiguration.current.screenHeightDp * 0.46f).dp.coerceAtLeast(150.dp)
     DDialog(onDismiss = onDismiss, title = title, widthMax = widthMax) {
+      Column(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxPickerHeight).verticalScroll(rememberScrollState()).scrollIsolation(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth().heightIn(max = maxPickerHeight).scrollIsolation().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // ———— 大面积任意取色区（饱和度 × 明度） ————
             val pureHue = Color(AColor.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), 1f, 1f)))
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(190.dp)
+                    .height(156.dp)
                     .clip(squircle(18.dp))
                     .border(1.dp, colors.outline, squircle(18.dp))
                     .pointerInput(Unit) {
@@ -217,20 +220,22 @@ fun ColorPickerDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            DConfirmButtons(
-                confirmText = "使用这个颜色",
-                onConfirm = {
-                    val p = parseHex(hexText)
-                    if (p == null) {
-                        hexError = true
-                    } else {
-                        onPick(p)
-                    }
-                },
-                onDismiss = onDismiss
-            )
         }
+        Spacer(Modifier.height(8.dp))
+        // 固定在可滚动区域之外：始终直接可见、可直接点击
+        DConfirmButtons(
+            confirmText = "使用这个颜色",
+            onConfirm = {
+                val p = parseHex(hexText)
+                if (p == null) {
+                    hexError = true
+                } else {
+                    onPick(p)
+                }
+            },
+            onDismiss = onDismiss
+        )
+      }
     }
 }
 

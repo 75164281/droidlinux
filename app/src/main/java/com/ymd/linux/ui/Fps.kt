@@ -60,7 +60,7 @@ fun FpsBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/** 读取系统内存信息：已用内存（MB）、总内存（MB） */
+/** 读取系统内存信息：已用内存（MiB）、总内存（MiB） */
 fun memInfo(ctx: Context): Pair<Long, Long> {
     return try {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

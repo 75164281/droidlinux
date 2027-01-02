@@ -78,23 +78,44 @@ fun distroLogo(distroId: String): DistroLogo? = when (normalizeDistroKey(distroI
     else -> null
 }
 
+private fun desaturate(c: Color, amount: Float, dark: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)
+    val s = (hsv[1] * (1f - amount)).coerceIn(0f, 1f)
+    val v = if (dark) (hsv[2] * 0.92f + 0.10f).coerceIn(0f, 1f) else hsv[2]
+    return Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], s, v)))
+}
+
+/** 版本列表左侧色点使用的发行版主色（与图标徽章同一品牌色，略降饱和） */
+@Composable
+fun distroAccent(distroId: String): Color {
+    val colors = LocalDroid.current
+    val logo = distroLogo(distroId) ?: return colors.primary
+    var c = Color(logo.brand)
+    if (colors.dark && c.luminance() < 0.22f) c = lerp(c, Color.White, 0.32f)
+    return desaturate(c, 0.12f, colors.dark)
+}
+
 /** 下载系统/容器列表左上角的官方图标徽章；未知/本地导入回退到终端图标 */
 @Composable
 fun DistroLogoBadge(distroId: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     val colors = LocalDroid.current
     val logo = distroLogo(distroId)
-    val brand = when {
+    val rawBrand = when {
         logo == null -> colors.primary
         colors.dark && Color(logo.brand).luminance() < 0.22f ->
             lerp(Color(logo.brand), Color.White, 0.32f)
         else -> Color(logo.brand)
     }
+    // 0.2.0：图标主色略微降饱和，背景色降更多饱和度，整体更柔和统一
+    val brand = desaturate(rawBrand, 0.12f, colors.dark)
+    val bgBrand = desaturate(rawBrand, 0.38f, colors.dark)
     val shape = squircle(15.dp)
     Box(
         modifier
             .size(size)
             .clip(shape)
-            .background(brand.copy(alpha = if (colors.dark) 0.16f else 0.12f)),
+            .background(bgBrand.copy(alpha = if (colors.dark) 0.18f else 0.13f)),
         contentAlignment = Alignment.Center
     ) {
         if (logo != null) {

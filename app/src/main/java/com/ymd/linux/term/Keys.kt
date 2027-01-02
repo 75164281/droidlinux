@@ -207,7 +207,14 @@ fun TerminalKeyBar(
         val gapPx = cellPx * gapRatio
         val cellDp = with(density) { cellPx.toDp() }
         val gapDp = with(density) { gapPx.toDp() }
-        val keyHeightDp = with(density) { (cellPx * heightRatio).toDp() }
+        // 0.2.0：父容器给定固定高度时，把行高分配到填满整个容器（不缩小键宽/字号），
+        // 让固定工具栏与悬浮工具栏、电脑键盘拥有完全一致的占用范围。
+        val boundedH = constraints.hasBoundedHeight && constraints.maxHeight > 0 && constraints.maxHeight < 100000
+        val keyHeightDp = if (boundedH && rows.isNotEmpty()) {
+            val padV = with(density) { 6.dp.toPx() }
+            val avail = (constraints.maxHeight - padV - gapPx * (rows.size - 1)).coerceAtLeast(0f)
+            with(density) { (avail / rows.size).toDp() }.coerceAtLeast(18.dp)
+        } else with(density) { (cellPx * heightRatio).toDp() }
         val keyRadius = (cellDp.value * 0.26f).coerceIn(7f, 12f).dp
         val innerPadPx = with(density) { 4.dp.toPx() }
 
@@ -511,14 +518,24 @@ fun VirtualKeyboard(
             capSp = if (squareKeys) 13.5f else 12.5f
         )
 
-        val headerHeight = (keyPx * 0.58f).coerceAtLeast(with(density) { 24.dp.toPx() })
+        val boundedH = constraints.hasBoundedHeight && constraints.maxHeight > 0 && constraints.maxHeight < 100000
+        val outerPadPx = with(density) { 8.dp.toPx() }
+        val headerHeightPx = if (!floating) with(density) { 24.dp.toPx() } else 0f
+        val rowGapCount = (rows.size - 1) + (if (!floating) 1 else 0)
+        // 0.2.0：有固定高度时，电脑键盘按键自动拉高（不要求正方形），把整个容器高度填满，
+        // 从而与工具栏容器长宽完全一致；切换时在同一位置以同样大小淡入淡出。
+        val boundedKeyHeightPx = if (boundedH) {
+            val avail = constraints.maxHeight - outerPadPx - headerHeightPx - gapPx * rowGapCount
+            (avail / rows.size).coerceAtLeast(with(density) { 12.dp.toPx() })
+        } else -1f
+        val keyHeightDpFinal = if (boundedKeyHeightPx > 0f) with(density) { boundedKeyHeightPx.toDp() } else keyHeightDp
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(gapDp)
         ) {
             if (!floating) {
                 Row(
-                    Modifier.fillMaxWidth().height(with(density) { headerHeight.toDp() }),
+                    Modifier.fillMaxWidth().height(with(density) { headerHeightPx.toDp() }),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DText(
@@ -558,13 +575,13 @@ fun VirtualKeyboard(
 
             rows.forEach { row ->
                 Row(
-                    Modifier.fillMaxWidth().height(keyHeightDp),
+                    Modifier.fillMaxWidth().height(keyHeightDpFinal),
                     horizontalArrangement = Arrangement.spacedBy(gapDp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (key in row) {
                         if (key.send == EMPTY) {
-                            Spacer(Modifier.weight(key.weight).height(keyHeightDp))
+                            Spacer(Modifier.weight(key.weight).height(keyHeightDpFinal))
                             continue
                         }
                         val upper = shift xor caps
@@ -587,7 +604,7 @@ fun VirtualKeyboard(
                             stroke = stroke,
                             active = active,
                             fontSize = fontSp.sp,
-                            height = keyHeightDp,
+                            height = keyHeightDpFinal,
                             radius = keyRadius,
                             onClick = {
                                 when {
