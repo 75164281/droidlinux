@@ -12,7 +12,7 @@
 
 ### DroidLinux 0.1.1 更新内容
 
-- 修复系统无法启动、报错 139（SIGSEGV）的问题。
+- 修复所有容器系统无法启动、报错 139（SIGSEGV）的问题。
 
 ### DroidLinux 0.1.0 更新内容（11 条）
 
@@ -660,7 +660,7 @@
 
 ### DroidLinux 0.1.1 Update Notes
 
-- Fix the issue where systems fail to start with error 139 (SIGSEGV).
+- Fix the issue where all container systems fail to start with error 139 (SIGSEGV).
 
 ### DroidLinux 0.1.0 Update Notes (11 items)
 
