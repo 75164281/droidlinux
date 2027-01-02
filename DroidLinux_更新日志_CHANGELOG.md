@@ -10,6 +10,78 @@
 
 ## 简体中文
 
+### DroidLinux 0.3.0 更新内容（11 条）
+
+#### 第 1 条 · 设置页修正
+
+- 设置主页及「外观」「终端与键盘」等所有二级页的返回箭头，中心点与同一行标题文字中心严格对齐。
+- 改进「全局缩放」的效果和设置方式。
+- 「主题色描边」从「外观」移出，不再在外观页显示，改放到「高级」设置。
+
+#### 第 2 条 · 终端配色与字体自定义
+
+- 终端主题配色支持自定义，界面复用设置里主题配色那套，但与系统主题互相独立。
+- 支持导入自己的字体文件，做格式校验和加载失败回退，确保字符网格、宽字符对齐正常。
+- 支持自定义终端配色、光标色等细节。
+
+#### 第 3 条 · 主界面卡片转场动画
+
+- 进入终端：先快后慢的非线性曲线（Emphasized decelerate 风格）。
+- 退出返回主界面：先慢后快的非线性曲线（Emphasized accelerate 风格）。
+- 在现有动画时长基础上整体等比例放慢，让扩散、变色过程看得更清楚。
+
+#### 第 4 条 · 移除 material-icons-extended 依赖
+
+- 当前用到的 30 个图标改成自绘矢量路径或 vector drawable，删除该依赖以减小 APK 体积。
+- 保持现有图标形状和视觉风格。
+- 不启用 R8、资源混淆和资源压缩，其他构建配置不动。
+
+#### 第 5 条 · 强调色为纯白（无彩色）时偏红的算法修复
+
+- 修复配色推导：不再把白色当成 0° 红色并把饱和度抬到 0.30。
+- 保留「同一色相、不同层级不同饱和度」的原则，选白色时各层级得到不同深浅的灰白，不带红色相。
+
+#### 第 6 条 · 软件下载列表静默安装
+
+- 自动识别各发行版的包管理器与包格式（APT/.deb、DNF/.rpm、Pacman、Zypper、APK 等），确认容器内对应命令是否存在。
+- 不支持的软件明确显示「当前系统不支持」。
+- 对应关系查资料整理，可写成内置表或在线清单。
+- 静默安装目标容器只允许选择当前正在运行的容器。
+
+#### 第 7 条 · 开屏动画
+
+- 启动时显示应用图标放大动画。
+- 图标中的蓝色、绿色终端图案通过动画丝滑地过渡、演变成界面组件，过渡方式由我设计，要求连贯自然。
+
+#### 第 8 条 · 官方壁纸库
+
+- 「设置 → 背景」里，只有背景模式滑块滑到「壁纸」时，下方才出现壁纸库收纳框，样式与配色取色、终端配色、下载页版本选择等收纳框一致。
+- 默认展示两张内置官方壁纸（深色流体丝带、黑银液态曲面），横向小缩略图排列，可点选。
+- 默认使用有质感的那张壁纸，默认开启模糊，模糊值 11。
+- 删除「调色」滑块，改为「饱和」滑块；透明改为完整 0～100 范围。
+- 饱和、模糊、透明都显示具体数值，可点击自定义。
+- 三者都不实时计算，参数停稳后算好缓存再应用，避免掉帧。
+- 卡片透明度默认值改为 48%。
+
+#### 第 9 条 · 诊断日志改进
+
+- 每次进入 App 算一段新日志，按会话分别保存。
+- 「导出」弹窗选择导出哪些日志，支持单选或全选；「清空」弹窗可选当前、选中的几段或全选。
+- 下方放收纳抽屉，在应用内读取之前的日志，样式与莫奈取色、终端配色、下载系统信息等抽屉一致。
+- 「导出」「清空」右侧空白区域放「日志保留次数」，可自定义次数或无限。
+- 高级模式里的详细运行日志实时刷新，内容更详细。
+
+#### 第 10 条 · 主页容器大小占用改为缓存
+
+- 每个容器的大小占用不实时计算，用缓存。
+- 只在退出容器或下载软件时重新计算。
+
+#### 第 11 条 · 终端复制粘贴选取与历史记录
+
+- 增强终端文本选取、复制、粘贴能力。
+- 从这个版本起，每次打开终端运行的完整内容都记录，按容器分开保存。
+- 在终端里双指从上往下滑，弹出该容器所有历史记录查看界面。
+
 ### DroidLinux 0.2.3 更新内容（3 条）
 
 #### 第 1 条 · 终端竖屏信息栏动画与箭头
@@ -812,6 +884,78 @@
 ---
 
 ## English
+
+### DroidLinux 0.3.0 Update Notes (11 items)
+
+#### Item 1 · Settings page fixes
+
+- On the Settings home page and all secondary pages ("Appearance", "Terminal & Keyboard", etc.), the back arrow's center aligns strictly with the center of the title text on the same row.
+- Improve the effect and configuration of "Global scale".
+- Move "Theme-colored outline" out of "Appearance" — no longer shown there — and put it in "Advanced" settings.
+
+#### Item 2 · Terminal color scheme and font customization
+
+- Terminal theme colors support customization, reusing the same UI as theme colors in Settings but independent from the system theme.
+- Support importing your own font files, with format validation and fallback on load failure, ensuring proper character grid and wide-character alignment.
+- Support customizing terminal colors, cursor color and other details.
+
+#### Item 3 · Home screen card transition animation
+
+- Entering the terminal: a fast-then-slow non-linear curve (Emphasized decelerate style).
+- Exiting back to the home screen: a slow-then-fast non-linear curve (Emphasized accelerate style).
+- Scale the overall duration up proportionally from the current one so the expansion and color-change process is easier to see.
+
+#### Item 4 · Remove the material-icons-extended dependency
+
+- Replace the 30 icons currently used with hand-drawn vector paths or vector drawables, and delete that dependency to reduce APK size.
+- Keep the existing icon shapes and visual style.
+- Do not enable R8, resource obfuscation or resource shrinking; leave all other build configuration unchanged.
+
+#### Item 5 · Fix the reddish tint when the accent color is pure white (achromatic)
+
+- Fix the color derivation: stop treating white as a 0° red and raising saturation to 0.30.
+- Keep the principle of "same hue, different saturation per level"; when white is chosen, each level yields a different shade of gray/white with no red hue.
+
+#### Item 6 · Silent install for the software download list
+
+- Automatically identify each distro's package manager and package format (APT/.deb, DNF/.rpm, Pacman, Zypper, APK, etc.), and check whether the corresponding command exists in the container.
+- Clearly show "Not supported by the current system" for unsupported software.
+- Research and organize the mapping, which may be a built-in table or an online list.
+- The target container for silent install may only be the currently running container.
+
+#### Item 7 · Splash animation
+
+- Show an app icon zoom-in animation on launch.
+- The blue and green terminal graphics in the icon smoothly transition and morph into UI components through animation; the transition design is mine to make, and must be coherent and natural.
+
+#### Item 8 · Official wallpaper library
+
+- In "Settings → Background", the wallpaper library panel appears below only when the background mode slider is set to "Wallpaper", styled the same as the color picker, terminal color and download-page version selection panels.
+- By default show two built-in official wallpapers (dark fluid ribbon, black-silver liquid surface) as horizontal small thumbnails that can be tapped to select.
+- Use the textured one by default, with blur on by default at 11.
+- Remove the "Tint" slider and replace it with a "Saturation" slider; opacity goes to a full 0–100 range.
+- Saturation, blur and opacity all show their numeric values and can be tapped to customize.
+- None of the three recompute in real time; once the value settles, compute and cache before applying to avoid frame drops.
+- Change the default card opacity to 48%.
+
+#### Item 9 · Diagnostic log improvements
+
+- Each app launch counts as a new log session, saved separately per session.
+- The "Export" dialog lets you choose which logs to export, with single selection or select-all; the "Clear" dialog lets you pick the current session, the selected sessions, or all.
+- Below, add a collapsible drawer to read previous logs inside the app, styled the same as the Monet color picker, terminal color and download info drawers.
+- In the blank area to the right of "Export"/"Clear", add "Log retention count", customizable or unlimited.
+- The detailed runtime log in advanced mode refreshes in real time with more detailed content.
+
+#### Item 10 · Cache container size usage on the home screen
+
+- Do not compute each container's size usage in real time; use a cache.
+- Recompute only when exiting a container or when software is downloaded.
+
+#### Item 11 · Terminal copy/paste selection and history
+
+- Enhance terminal text selection, copying and pasting.
+- From this version on, record the complete content of every terminal session, stored separately per container.
+- In the terminal, swipe down with two fingers to open a viewer for all history of that container.
 
 ### DroidLinux 0.2.3 Update Notes (3 items)
 
