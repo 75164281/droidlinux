@@ -28,8 +28,8 @@ android {
         minSdk = 26
         // 0.0.4 起 proot 迁到 nativeLibraryDir（只读系统目录），可以按新规升 targetSdk
         targetSdk = 37
-        versionCode = 202
-        versionName = "0.2.2"
+        versionCode = 300
+        versionName = "0.3.0"
 
         // 只打包 64 位 ARM（现在能跑 proot 的基本都是 arm64 设备），APK 体积更小
         ndk {
@@ -112,8 +112,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
-    // 扩展图标库（终端、下载、调色板等图标都从这里来）
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
 
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.core:core-ktx:1.17.0")

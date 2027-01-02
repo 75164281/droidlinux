@@ -224,6 +224,9 @@ class TerminalSession(
             exitCode = code
             state = State.EXITED
             Logs.i("终端", "会话结束 ${container.name} 退出码=$code")
+            // 0.3.0：会话退出后重算该容器占用（缓存，不实时）+ 记录完整终端历史
+            Store.recalcSizeAsync(container.id)
+            TerminalHistory.saveSession(container.id, emulator.allText())
             appendPlain("\r\n\u001b[2m[会话已结束，退出码 $code]\u001b[0m\r\n")
         }
     }

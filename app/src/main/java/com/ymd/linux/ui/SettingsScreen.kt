@@ -14,6 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,28 +42,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Terminal
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -238,24 +221,25 @@ fun BackHeader(
     leading: (@Composable () -> Unit)? = null
 ) {
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Row(
+    // 0.3.0：返回箭头与标题文字放在同一行并用 CenterVertically 对齐，箭头中心严格跟随标题实际排版高度，
+    // 不再依赖固定 38dp 盒子（字号缩放后也能对齐）。
+    val titleOffset = 38.dp + if (leading != null) 42.dp else 0.dp
+    Column(
         Modifier.fillMaxWidth().heightIn(min = if (compact) 82.dp else 136.dp)
-            .padding(start = 8.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.Top
+            .padding(start = 8.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp)
     ) {
-        // 0.2.0：返回「<」与标题行同高（38dp）居中对齐，所有二级页面共用同一个标题样式/粗细/中心线
-        BackChevron(onBack)
-        if (leading != null) {
-            Spacer(Modifier.width(4.dp))
-            Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) { leading() }
-        }
-        Spacer(Modifier.width(4.dp))
-        Column {
-            DText(title, size = 30.sp, weight = FontWeight.SemiBold, lineHeight = 38.sp, maxLines = 1)
-            Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
-            Box(Modifier.height(if (compact) 20.dp else 36.dp)) {
-                DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackChevron(onBack)
+            if (leading != null) {
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.height(38.dp), contentAlignment = Alignment.Center) { leading() }
             }
+            Spacer(Modifier.width(4.dp))
+            DText(title, size = 30.sp, weight = FontWeight.SemiBold, lineHeight = 38.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
+        Box(Modifier.padding(start = titleOffset).height(if (compact) 20.dp else 36.dp)) {
+            DText(subtitle, size = 12.5.sp, color = LocalDroid.current.textDim, maxLines = if (compact) 1 else 2, lineHeight = 17.sp)
         }
     }
 }
@@ -334,6 +318,7 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
     }
     var monetOpen by remember { mutableStateOf(false) }
     var dirOpen by remember { mutableStateOf(false) }
+    var wallOpen by remember { mutableStateOf(false) }
     var scaleCustom by remember { mutableStateOf(false) }
     var valueEdit by remember { mutableStateOf<String?>(null) }
 
@@ -484,9 +469,9 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
                     value = s.uiScale,
                     onChange = { v ->
                         scaleCustom = true
-                        Settings.update { it.copy(uiScale = ((v * 100).roundToInt() / 100f).coerceIn(0.6f, 1.5f), uiScaleAuto = false) }
+                        Settings.update { it.copy(uiScale = ((v * 100).roundToInt() / 100f).coerceIn(0.5f, 1.8f), uiScaleAuto = false) }
                     },
-                    range = 0.6f..1.5f,
+                    range = 0.5f..1.8f,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -509,27 +494,93 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
             )
             if (s.bgMode == 3) {
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DButton("选择壁纸", onClick = { wallpaperPicker.launch(arrayOf("image/*")) }, primary = false, modifier = Modifier.weight(1f))
-                    if (s.bgWallpaper.isNotBlank()) {
-                        DButton("清除", onClick = { Settings.update { it.copy(bgWallpaper = "") } }, primary = false, modifier = Modifier.weight(1f))
+                // 官方壁纸库：只有滑块滑到「壁纸」才出现，收纳抽屉样式与终端配色/系统信息一致
+                DCard(
+                    onClick = { wallOpen = !wallOpen },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp),
+                    radius = 14.dp
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DText("壁纸库", size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        DText(wallpaperLabel(s.bgWallpaper), size = 12.sp, color = colors.primary, maxLines = 1)
+                        Spacer(Modifier.width(4.dp))
+                        DText(if (wallOpen) "▴" else "▾", size = 12.sp, color = colors.textDim)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                if (wallOpen) {
+                    Spacer(Modifier.height(6.dp))
+                    DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp), radius = 14.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (idx in 1..2) {
+                                val src = "official:$idx"
+                                val sel = s.bgWallpaper == src
+                                val resId = officialWallpaperRes(idx)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(
+                                        Modifier
+                                            .size(width = 64.dp, height = 96.dp)
+                                            .clip(squircle(12.dp))
+                                            .then(if (sel) Modifier.border(2.dp, colors.primary, squircle(12.dp)) else Modifier)
+                                            .droidClick { Settings.update { it.copy(bgWallpaper = src) } }
+                                    ) {
+                                        if (resId != null) {
+                                            androidx.compose.foundation.Image(
+                                                painter = painterResource(resId),
+                                                contentDescription = wallpaperLabel(src),
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    DText(if (idx == 1) "流体丝带" else "黑银液态", size = 10.5.sp, color = if (sel) colors.primary else colors.textDim, weight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val localSel = s.bgWallpaper.isNotBlank() && !s.bgWallpaper.startsWith("official:")
+                                Box(
+                                    Modifier
+                                        .size(width = 64.dp, height = 96.dp)
+                                        .clip(squircle(12.dp))
+                                        .background(colors.surfaceHigh.copy(alpha = 0.55f))
+                                        .then(if (localSel) Modifier.border(2.dp, colors.primary, squircle(12.dp)) else Modifier)
+                                        .droidClick { wallpaperPicker.launch(arrayOf("image/*")) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    DText("＋", size = 24.sp, color = colors.primary)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                DText("本地图片", size = 10.5.sp, color = if (localSel) colors.primary else colors.textDim, weight = if (localSel) FontWeight.SemiBold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DText("调色", size = 13.sp, modifier = Modifier.width(48.dp))
-                    DSlider(s.bgWallpaperDim, { v -> Settings.update { it.copy(bgWallpaperDim = v) } }, modifier = Modifier.weight(1f))
+                    DText("饱和", size = 13.sp, modifier = Modifier.width(48.dp))
+                    DSlider((s.bgWallpaperSat * 100f), { v -> Settings.update { it.copy(bgWallpaperSat = (v.coerceIn(0f, 200f) / 100f)) } }, range = 0f..200f, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    DText("${(s.bgWallpaperSat * 100).roundToInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(46.dp).droidClick { valueEdit = "wallSat" })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DText("模糊", size = 13.sp, modifier = Modifier.width(48.dp))
-                    DSlider(s.bgWallpaperBlur.toFloat(), { v -> Settings.update { it.copy(bgWallpaperBlur = v.toInt()) } }, range = 0f..40f, modifier = Modifier.weight(1f))
+                    DSlider(s.bgWallpaperBlur.toFloat(), { v -> Settings.update { it.copy(bgWallpaperBlur = v.roundToInt().coerceIn(0, 40)) } }, range = 0f..40f, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
-                    DText("${s.bgWallpaperBlur}", size = 12.sp, color = colors.primary, modifier = Modifier.width(24.dp))
+                    DText("${s.bgWallpaperBlur}", size = 12.sp, color = colors.primary, modifier = Modifier.width(46.dp).droidClick { valueEdit = "wallBlur" })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DText("透明", size = 13.sp, modifier = Modifier.width(48.dp))
-                    DSlider(s.bgWallpaperAlpha, { v -> Settings.update { it.copy(bgWallpaperAlpha = v) } }, range = 0.2f..1f, modifier = Modifier.weight(1f))
+                    DSlider(s.bgWallpaperAlpha * 100f, { v -> Settings.update { it.copy(bgWallpaperAlpha = (v.coerceIn(0f, 100f) / 100f)) } }, range = 0f..100f, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    DText("${(s.bgWallpaperAlpha * 100).roundToInt()}%", size = 12.sp, color = colors.primary, modifier = Modifier.width(46.dp).droidClick { valueEdit = "wallAlpha" })
                 }
+                Spacer(Modifier.height(4.dp))
+                DText("数值可点击自定义；拖动停止后才会重新计算并应用。", size = 11.sp, color = colors.textDim)
             }
             if (s.bgMode == 2) {
                 Spacer(Modifier.height(12.dp))
@@ -594,7 +645,6 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
         }
         CardSettingsGroup(s, onPickCard = { pick = "card" }, onEditValue = { valueEdit = it })
         Group("界面") {
-            SwitchLine("主题色描边", s.strokeEnabled) { v -> Settings.update { it.copy(strokeEnabled = v) } }
             SwitchLine("显示帧率", s.showFps) { v -> Settings.update { it.copy(showFps = v) } }
         }
     }
@@ -602,13 +652,13 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
     valueEdit?.let { key ->
         when (key) {
             "uiScale" -> DNumberInputDialog(
-                "自定义全局缩放", "${(s.uiScale * 100).roundToInt()}", "%", "输入范围：60 – 150",
+                "自定义全局缩放", "${(s.uiScale * 100).roundToInt()}", "%", "输入范围：50 – 180（更细的 1% 步进）",
                 onDismiss = { valueEdit = null }
             ) { raw ->
-                val pct = raw.roundToInt().coerceIn(60, 150)
+                val pct = raw.roundToInt().coerceIn(50, 180)
                 scaleCustom = true
                 Settings.update { it.copy(uiScale = pct / 100f, uiScaleAuto = false) }
-                if (raw.roundToInt() != pct) Toast.makeText(ctx, "已限制在 60%–150%", Toast.LENGTH_SHORT).show()
+                if (raw.roundToInt() != pct) Toast.makeText(ctx, "已限制在 50%–180%", Toast.LENGTH_SHORT).show()
                 valueEdit = null
             }
             "cardAlpha" -> DNumberInputDialog(
@@ -625,6 +675,29 @@ private fun AppearancePage(bottomPadding: Dp, onBack: () -> Unit) {
             ) { raw ->
                 val blur = raw.roundToInt().coerceIn(0, 40).toFloat()
                 Settings.update { it.copy(cardBlur = blur) }
+                valueEdit = null
+            }
+            "wallSat" -> DNumberInputDialog(
+                "自定义壁纸饱和", "${(s.bgWallpaperSat * 100).roundToInt()}", "%", "输入范围：0 – 200",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val p = raw.roundToInt().coerceIn(0, 200)
+                Settings.update { it.copy(bgWallpaperSat = p / 100f) }
+                valueEdit = null
+            }
+            "wallBlur" -> DNumberInputDialog(
+                "自定义壁纸模糊", "${s.bgWallpaperBlur}", "", "输入范围：0 – 40",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                Settings.update { it.copy(bgWallpaperBlur = raw.roundToInt().coerceIn(0, 40)) }
+                valueEdit = null
+            }
+            "wallAlpha" -> DNumberInputDialog(
+                "自定义壁纸透明度", "${(s.bgWallpaperAlpha * 100).roundToInt()}", "%", "输入范围：0 – 100",
+                onDismiss = { valueEdit = null }
+            ) { raw ->
+                val p = raw.roundToInt().coerceIn(0, 100)
+                Settings.update { it.copy(bgWallpaperAlpha = p / 100f) }
                 valueEdit = null
             }
         }
@@ -1013,7 +1086,7 @@ private fun DownloadSettingsPage(bottomPadding: Dp, onBack: () -> Unit) {
                                                 val c = (java.net.URL(m).openConnection() as java.net.HttpURLConnection)
                                                 c.connectTimeout = 8000; c.readTimeout = 10000
                                                 c.requestMethod = "HEAD"
-                                                c.setRequestProperty("User-Agent", "DroidLinux/0.2.2 (Android)")
+                                                c.setRequestProperty("User-Agent", "DroidLinux/0.3.0 (Android)")
                                                 val code = c.responseCode
                                                 c.disconnect()
                                                 code in 200..399
@@ -1207,6 +1280,7 @@ private fun AdvancedPage(bottomPadding: Dp, onBack: () -> Unit) {
             SwitchLine("实验性 chroot 容器", s.chrootExperimental) { v -> Settings.update { it.copy(chrootExperimental = v) } }
         }
         Group("隐藏 / 进阶") {
+            SwitchLine("主题色描边", s.strokeEnabled) { v -> Settings.update { it.copy(strokeEnabled = v) } }
             SwitchLine("详细运行日志", s.detailLog) { v -> Settings.update { it.copy(detailLog = v) } }
             SwitchLine("下载自动校验", s.autoVerify) { v -> Settings.update { it.copy(autoVerify = v) } }
             SwitchLine("下载完确认再导入", s.confirmImport) { v -> Settings.update { it.copy(confirmImport = v) } }
@@ -1230,35 +1304,245 @@ private fun AdvancedPage(bottomPadding: Dp, onBack: () -> Unit) {
 // ============================ 日志 ============================
 
 @Composable
+private fun CheckRow(text: String, sub: String, checked: Boolean, onClick: () -> Unit) {
+    val colors = LocalDroid.current
+    Row(
+        Modifier.fillMaxWidth().clip(squircle(12.dp)).droidClick(onClick).padding(horizontal = 6.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(19.dp).clip(squircle(6.dp))
+                .background(if (checked) colors.primary else Color.Transparent)
+                .border(1.5.dp, if (checked) colors.primary else colors.outline, squircle(6.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) DText("✓", size = 12.sp, color = if (colors.dark) Color.Black else Color.White, weight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            DText(text, size = 13.sp, weight = FontWeight.Medium)
+            if (sub.isNotBlank()) DText(sub, size = 10.5.sp, color = colors.textDim)
+        }
+    }
+}
+
+@Composable
 private fun LogsPage(bottomPadding: Dp, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val colors = LocalDroid.current
-    // 注意：日志本身是 LazyColumn，不能再塞进 verticalScroll 里（同方向嵌套滚动会直接崩溃）
+    val s = Settings.state
+    var refresh by remember { mutableIntStateOf(0) }
+    var showExport by remember { mutableStateOf(false) }
+    var showClear by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showRetention by remember { mutableStateOf(false) }
+    var exportSel by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var clearSel by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // null = 实时显示当前会话；非 null = 查看某段历史
+    var viewId by remember { mutableStateOf<Long?>(null) }
+    val sessions = run {
+        refresh
+        Logs.sessions(ctx)
+    }
+    val live = viewId == null || viewId == Logs.sessionId
+    val shown: List<Logs.Entry> = if (live) Logs.entries else {
+        refresh
+        Logs.readSession(ctx, viewId!!)
+    }
+    val shape = squircle(24.dp)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackHeader("诊断日志", "运行记录与错误排查", onBack)
+        BackHeader("诊断日志", "按会话保存 · 可选择性导出、清空与回看", onBack)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DButton("导出", onClick = {
-                val name = Backup.exportLogs(ctx)
-                Toast.makeText(ctx, "已导出到 Download/DroidLinux/log/$name", Toast.LENGTH_LONG).show()
+                exportSel = sessions.map { it.id }.toSet()
+                showExport = true
             }, primary = false)
-            DButton("清空", onClick = { Logs.clear() }, primary = false)
+            DButton("清空", onClick = {
+                clearSel = setOf(Logs.sessionId)
+                showClear = true
+            }, primary = false)
+            Spacer(Modifier.weight(1f))
+            Column(
+                Modifier.clip(squircle(12.dp)).droidClick { showRetention = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                DText("日志保留", size = 10.sp, color = colors.textDim)
+                DText(if (s.logRetention <= 0) "无限" else "最近 ${s.logRetention} 次", size = 12.sp, color = colors.primary, weight = FontWeight.SemiBold)
+            }
         }
-        val shape = squircle(24.dp)
+        if (!live) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DText("正在查看历史：${Logs.sessionTitle(viewId ?: 0)}", size = 11.5.sp, color = colors.primary, modifier = Modifier.weight(1f))
+                DText("回到当前", size = 11.5.sp, color = colors.primary, weight = FontWeight.SemiBold, modifier = Modifier.clip(squircle(8.dp)).droidClick { viewId = null }.padding(6.dp))
+            }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottomPadding + 8.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)
                 .clip(shape)
                 .background(colors.surface)
-                .then(if (Settings.state.strokeEnabled) Modifier.border(1.dp, colors.outline, shape) else Modifier)
+                .then(if (s.strokeEnabled) Modifier.border(1.dp, colors.outline, shape) else Modifier)
                 .padding(12.dp)
         ) {
-            DLogsPanel(Modifier.fillMaxSize())
+            DLogsPanel(Modifier.fillMaxSize(), entries = shown)
         }
+        // 底部收纳抽屉：历史日志（与终端配色 / 系统信息抽屉同款样式）
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = bottomPadding + 8.dp)) {
+            DCard(
+                onClick = { showHistory = !showHistory },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+                radius = 16.dp
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DText("历史日志", size = 13.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    DText("${sessions.size} 段", size = 11.5.sp, color = colors.primary)
+                    Spacer(Modifier.width(4.dp))
+                    DText(if (showHistory) "▴" else "▾", size = 12.sp, color = colors.textDim)
+                }
+            }
+            if (showHistory) {
+                Spacer(Modifier.height(6.dp))
+                DCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp), radius = 16.dp) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        for (it in sessions) {
+                            val cur = it.id == Logs.sessionId
+                            val viewing = if (viewId == null) cur else viewId == it.id
+                            Row(
+                                Modifier.fillMaxWidth().clip(squircle(11.dp))
+                                    .background(if (viewing) colors.primary.copy(alpha = 0.16f) else Color.Transparent)
+                                    .droidClick { viewId = if (cur) null else it.id }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    DText(Logs.sessionTitle(it.id) + if (cur) " · 当前" else "", size = 12.5.sp, weight = if (viewing) FontWeight.Bold else FontWeight.Medium)
+                                    DText("${it.count} 条 · ${Store.fmtSize(it.bytes)}", size = 10.5.sp, color = colors.textDim)
+                                }
+                                if (viewing) DText("查看中", size = 10.5.sp, color = colors.primary, weight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showExport) {
+        LogSessionSelectDialog(
+            title = "导出哪些日志",
+            sub = "勾选要导出的会话，可全选",
+            sessions = sessions,
+            selected = exportSel,
+            onToggle = { id -> exportSel = if (id in exportSel) exportSel - id else exportSel + id },
+            onSelectAll = { exportSel = if (exportSel.size == sessions.size) emptySet() else sessions.map { it.id }.toSet() },
+            confirmText = "导出选中（${exportSel.size}）",
+            confirmEnabled = exportSel.isNotEmpty(),
+            onDismiss = { showExport = false },
+            onConfirm = {
+                val name = Backup.exportLogs(ctx, exportSel.toList())
+                showExport = false
+                Toast.makeText(ctx, "已导出到 Download/DroidLinux/log/$name", Toast.LENGTH_LONG).show()
+            }
+        )
+    }
+    if (showClear) {
+        LogSessionSelectDialog(
+            title = "清空哪些日志",
+            sub = "可以只清当前这一段、只挑几段，或者全选清空",
+            sessions = sessions,
+            selected = clearSel,
+            onToggle = { id -> clearSel = if (id in clearSel) clearSel - id else clearSel + id },
+            onSelectAll = { clearSel = if (clearSel.size == sessions.size) emptySet() else sessions.map { it.id }.toSet() },
+            extra = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DButton("仅当前", onClick = { clearSel = setOf(Logs.sessionId) }, primary = false, height = 34.dp)
+                    DButton("全选", onClick = { clearSel = sessions.map { it.id }.toSet() }, primary = false, height = 34.dp)
+                }
+            },
+            confirmText = "清空选中（${clearSel.size}）",
+            confirmEnabled = clearSel.isNotEmpty(),
+            danger = true,
+            onDismiss = { showClear = false },
+            onConfirm = {
+                Logs.clearSelected(ctx, clearSel.toList())
+                if (viewId != null && viewId in clearSel) viewId = null
+                showClear = false
+                refresh++
+                Toast.makeText(ctx, "已清空 ${clearSel.size} 段日志", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    if (showRetention) {
+        DNumberInputDialog(
+            "日志保留次数", if (s.logRetention > 0) "${s.logRetention}" else "0", "次",
+            "每次进入 App 算一段。输入 1–999；输入 0 表示无限保留",
+            onDismiss = { showRetention = false }
+        ) { raw ->
+            val n = raw.roundToInt().coerceIn(0, 999)
+            Settings.update { it.copy(logRetention = n) }
+            Logs.enforceRetention(ctx)
+            showRetention = false
+            refresh++
+            Toast.makeText(ctx, if (n == 0) "日志将无限保留" else "最多保留最近 $n 段日志", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun LogSessionSelectDialog(
+    title: String,
+    sub: String,
+    sessions: List<Logs.SessionInfo>,
+    selected: Set<Long>,
+    onToggle: (Long) -> Unit,
+    onSelectAll: () -> Unit,
+    confirmText: String,
+    confirmEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    danger: Boolean = false,
+    extra: (@Composable () -> Unit)? = null
+) {
+    val colors = LocalDroid.current
+    DDialog(onDismiss = onDismiss, title = title) {
+        DText(sub, size = 12.sp, color = colors.textDim)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            DButton(if (sessions.isNotEmpty() && selected.size == sessions.size) "取消全选" else "全选", onClick = onSelectAll, primary = false, height = 34.dp)
+            Spacer(Modifier.weight(1f))
+            DText("已选 ${selected.size}/${sessions.size}", size = 11.5.sp, color = colors.primary)
+        }
+        if (extra != null) {
+            Spacer(Modifier.height(6.dp))
+            extra()
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(Modifier.fillMaxWidth().heightIn(max = 270.dp).verticalScroll(rememberScrollState())) {
+            for (it in sessions) {
+                val cur = it.id == Logs.sessionId
+                CheckRow(
+                    text = Logs.sessionTitle(it.id) + if (cur) "（当前会话）" else "",
+                    sub = "${it.count} 条 · ${Store.fmtSize(it.bytes)}",
+                    checked = it.id in selected,
+                    onClick = { onToggle(it.id) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        DConfirmButtons(confirmText, onConfirm = { if (confirmEnabled) onConfirm() }, onDismiss = onDismiss, danger = danger, confirmEnabled = confirmEnabled)
     }
 }
 

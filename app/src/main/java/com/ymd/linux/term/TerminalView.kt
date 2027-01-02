@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -28,8 +29,18 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.ymd.linux.ui.droidClick
+import com.ymd.linux.ui.DText
 import com.ymd.linux.ui.theme.TerminalStyle
 import com.ymd.linux.ui.theme.toArgbInt
 import kotlinx.coroutines.delay
@@ -57,21 +68,33 @@ fun TerminalView(
     onTap: () -> Unit,
     overlay: @Composable () -> Unit = {},
     onZoom: (Float) -> Unit = {},
-    onSwipeSwitch: (Int) -> Unit = {}
+    onSwipeSwitch: (Int) -> Unit = {},
+    fontPath: String = "",
+    onPasteRequest: () -> Unit = {},
+    onHistoryRequest: () -> Unit = {}
 ) {
     val emulator = session.emulator
     val density = LocalDensity.current
     val fontPx = with(density) { fontSizeSp.sp.toPx() }
 
-    // 文字画笔：等宽字体，只创建一次（字号变了才重建）
-    val paint = remember(fontPx) {
+    // 文字画笔：0.3.0 支持导入字体（加载失败自动回退等宽字体，不崩）
+    val baseTypeface = remember(fontPath) {
+        if (fontPath.isBlank()) Typeface.MONOSPACE else runCatching {
+            val tf = Typeface.createFromFile(fontPath)
+            // 基本校验：至少要能测出 "M" 的宽度
+            val test = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tf; textSize = 24f }
+            if (test.measureText("M") > 0.5f) tf else Typeface.MONOSPACE
+        }.getOrElse { Typeface.MONOSPACE }
+    }
+    val paint = remember(fontPx, baseTypeface) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.MONOSPACE
+            typeface = baseTypeface
             textSize = fontPx
         }
     }
     val fm = remember(paint) { paint.fontMetrics }
-    val cellW = remember(paint) { paint.measureText("M").coerceAtLeast(1f) }
+    // 宽字符按 2 格对齐：格宽同时参考 "M" 与 "中" 的一半，避免自定义字体下中文挤压
+    val cellW = remember(paint) { maxOf(paint.measureText("M"), paint.measureText("中") / 2f).coerceAtLeast(1f) }
     val cellH = remember(paint, fm) { ((fm.descent - fm.ascent) * 1.22f).coerceAtLeast(1f) }
     val baseline = remember(fm, cellH) { cellH / 2f - (fm.ascent + fm.descent) / 2f }
 
@@ -113,16 +136,45 @@ fun TerminalView(
 
     var dragAccum by remember { mutableStateOf(0f) }
 
+    // 0.3.0 文本选取：长按进入选区，按住拖动扩展；顶部浮出 复制/粘贴/全选/取消
+    // 坐标为（列, 行），相对于当前可见 snapshot 网格
+    var selAnchor by remember { mutableStateOf<Offset?>(null) }
+    var selEnd by remember { mutableStateOf<Offset?>(null) }
+    fun cellAt(pos: Offset): Offset = Offset(
+        (pos.x / cellW).toInt().coerceIn(0, (cols - 1).coerceAtLeast(0)).toFloat(),
+        (pos.y / cellH).toInt().coerceIn(0, (rows - 1).coerceAtLeast(0)).toFloat()
+    )
+    fun selectionText(): String {
+        val a = selAnchor ?: return ""
+        val b = selEnd ?: a
+        return extractSelection(snapshot, a, b)
+    }
+    fun clearSelection() { selAnchor = null; selEnd = null }
+
     Box(
         modifier = modifier
             .background(style.bg)
             .onSizeChanged { viewSize = it }
-            .pointerInput(Unit) {
+            .pointerInput(selAnchor != null) {
                 detectTapGestures(
-                    onTap = { onTap() },
-                    onLongPress = {
-                        if (longPressCopy) onCopyRequest(emulator.visibleText())
+                    onTap = {
+                        if (selAnchor != null) clearSelection() else onTap()
                     }
+                )
+            }
+            .pointerInput(cellW, cellH, cols, rows) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { pos ->
+                        val c = cellAt(pos)
+                        selAnchor = c
+                        selEnd = c
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        selEnd = cellAt(change.position)
+                    },
+                    onDragEnd = { },
+                    onDragCancel = { }
                 )
             }
             .pointerInput(Unit) {
@@ -148,7 +200,7 @@ fun TerminalView(
                     var totalDx = 0f
                     var totalDy = 0f
                     var accumHistory = 0f
-                    var mode = 0 // 0=待判定 1=缩放 2=横向切换 3=上滑历史 4=已触发切换 5=下滑找回上次历史
+                    var mode = 0 // 0=待判定 1=缩放 2=横向切换 3=上滑历史 4=已触发切换 5=下滑弹出历史记录
                     val zoomStartThreshold = 0.12f
                     val historyStartPx = 28.dp.toPx()
                     val switchDistancePx = 90.dp.toPx()
@@ -185,8 +237,9 @@ fun TerminalView(
                                     mode = 3
                                     accumHistory = totalDy
                                 } else if (totalDy >= historyStartPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.15f) {
+                                    // 0.3.0：双指从上往下滑 = 弹出该容器所有终端历史记录（由 TerminalScreen 显示弹窗）
                                     mode = 5
-                                    TerminalHistory.restorePrevious(session)
+                                    onHistoryRequest()
                                 }
                             }
                             when (mode) {
@@ -223,12 +276,13 @@ fun TerminalView(
                     }
                 }
             }
-            .pointerInput(cellH) {
+            .pointerInput(cellH, selAnchor != null) {
                 detectVerticalDragGestures(
                     onDragStart = { dragAccum = 0f },
                     onDragEnd = { dragAccum = 0f },
                     onDragCancel = { dragAccum = 0f }
                 ) { _, dragAmount ->
+                    if (selAnchor != null) return@detectVerticalDragGestures
                     // 手指往下拖 = 看更早的历史（历史行往上滚出来）
                     dragAccum += dragAmount
                     val lines = (dragAccum / cellH).toInt()
@@ -279,6 +333,23 @@ fun TerminalView(
                 }
             }
 
+            // ---------- 第 1.5 遍：选区高亮 ----------
+            val sa = selAnchor
+            val sb = selEnd ?: selAnchor
+            if (sa != null && sb != null) {
+                val sIdx = (sa.y.toInt() * nCols + sa.x.toInt()).coerceIn(0, nRows * nCols - 1)
+                val eIdx = (sb.y.toInt() * nCols + sb.x.toInt()).coerceIn(0, nRows * nCols - 1)
+                val lo = minOf(sIdx, eIdx); val hi = maxOf(sIdx, eIdx)
+                val selColor = Color(0xFF3FD9A4).copy(alpha = 0.30f)
+                for (y in 0 until nRows) {
+                    val rowStart = y * nCols
+                    val a = maxOf(lo, rowStart); val b = minOf(hi, rowStart + nCols - 1)
+                    if (a <= b) {
+                        drawRect(selColor, Offset((a - rowStart) * cw, y * ch), Size((b - a + 1) * cw, ch))
+                    }
+                }
+            }
+
             // ---------- 第 2 遍：画文字 ----------
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
@@ -300,8 +371,8 @@ fun TerminalView(
                         paint.color = fg
                         paint.isFakeBoldText = a and TerminalEmulator.A_BOLD != 0
                         paint.typeface = if (a and TerminalEmulator.A_ITALIC != 0)
-                            Typeface.create(Typeface.MONOSPACE, Typeface.BOLD_ITALIC)
-                        else Typeface.MONOSPACE
+                            Typeface.create(baseTypeface, Typeface.BOLD_ITALIC)
+                        else baseTypeface
                         paint.alpha = if (a and TerminalEmulator.A_DIM != 0) 150 else 255
                         nc.drawText(chr.toString(), x * cw, y * ch + baseline, paint)
                         if (a and TerminalEmulator.A_UNDERLINE != 0) {
@@ -320,7 +391,7 @@ fun TerminalView(
                     val py = snapshot.cursorRow * ch
                     paint.alpha = 255
                     paint.isFakeBoldText = false
-                    paint.typeface = Typeface.MONOSPACE
+                    paint.typeface = baseTypeface
                     when (cursorStyle) {
                         1 -> { // 竖线
                             nc.drawRect(px, py, px + 2.dp.toPx(), py + ch, paint.apply { color = cursorArgb })
@@ -342,9 +413,69 @@ fun TerminalView(
                 }
             }
         }
+        // 选取浮条：复制 / 粘贴 / 全选 / 取消
+        if (selAnchor != null) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF181C1B).copy(alpha = 0.96f))
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SelToolBtn("复制") {
+                    val t = selectionText()
+                    clearSelection()
+                    if (t.isNotBlank()) onCopyRequest(t)
+                }
+                SelToolBtn("粘贴") { clearSelection(); onPasteRequest() }
+                SelToolBtn("全选") {
+                    selAnchor = Offset(0f, 0f)
+                    selEnd = Offset((cols - 1).coerceAtLeast(0).toFloat(), (rows - 1).coerceAtLeast(0).toFloat())
+                }
+                SelToolBtn("取消") { clearSelection() }
+            }
+        }
         // 隐藏的系统输入法输入框等（由外层 TerminalScreen 传入）
         overlay()
     }
+}
+
+@Composable
+private fun SelToolBtn(label: String, action: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(10.dp)).droidClick(action)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        DText(label, color = Color(0xFFE8F5EF), size = 12.sp)
+    }
+}
+
+/** 按行提取选区文本：区间两端裁剪，行内去掉右侧填充空格 */
+private fun extractSelection(snapshot: TerminalEmulator.Snapshot, a: Offset, b: Offset): String {
+    val nCols = snapshot.cols
+    val nRows = snapshot.rows
+    val sIdx = (a.y.toInt().coerceIn(0, nRows - 1) * nCols + a.x.toInt().coerceIn(0, nCols - 1))
+    val eIdx = (b.y.toInt().coerceIn(0, nRows - 1) * nCols + b.x.toInt().coerceIn(0, nCols - 1))
+    val lo = minOf(sIdx, eIdx); val hi = maxOf(sIdx, eIdx)
+    val sb = StringBuilder()
+    var y = lo / nCols
+    val endRow = hi / nCols
+    while (y <= endRow) {
+        val rowStart = y * nCols
+        val from = if (y == lo / nCols) lo - rowStart else 0
+        val to = if (y == endRow) hi - rowStart else nCols - 1
+        val line = StringBuilder()
+        for (x in from..to) {
+            val ch = snapshot.chars[rowStart + x]
+            if (ch == '\u0000') continue // 宽字符占位的第二格
+            line.append(ch)
+        }
+        sb.append(line.toString().trimEnd())
+        if (y != endRow) sb.append('\n')
+        y++
+    }
+    return sb.toString()
 }
 
 /** 256 色扩展调色板：16-231 是 6x6x6 的彩色立方，232-255 是 24 级灰阶 */

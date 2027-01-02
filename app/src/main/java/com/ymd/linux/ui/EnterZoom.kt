@@ -1,6 +1,7 @@
 package com.ymd.linux.ui
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 
 /**
  * 0.2.2：进入终端时的「卡片边缘扩散到全屏」转场记录点。
@@ -12,23 +13,34 @@ import androidx.compose.ui.geometry.Rect
 object EnterZoom {
     private var pendingRect: Rect? = null
     private var pendingRadiusPx: Float = 0f
+    private var pendingCardColor: Color = Color(0xFF101010)
+    private var pendingBorderColor: Color = Color.White
 
-    fun remember(rect: Rect, radiusPx: Float) {
+    fun remember(rect: Rect, radiusPx: Float, cardColor: Color, borderColor: Color) {
         pendingRect = rect
         pendingRadiusPx = radiusPx
+        pendingCardColor = cardColor
+        pendingBorderColor = borderColor
     }
 
     /** 取走并清空登记信息，避免下一次打开终端复用上一次的起点 */
-    fun take(): Pair<Rect, Float>? {
+    fun take(): Entry? {
         val r = pendingRect ?: return null
-        val rad = pendingRadiusPx
-        pendingRect = null
-        pendingRadiusPx = 0f
-        return r to rad
+        val e = Entry(r, pendingRadiusPx, pendingCardColor, pendingBorderColor)
+        clear()
+        return e
     }
 
     fun clear() {
         pendingRect = null
         pendingRadiusPx = 0f
     }
+
+    /** 卡片起点：位置 + 圆角 + 卡片底色 + 卡片描边色（扩散动画中底色渐变为终端背景色） */
+    data class Entry(
+        val rect: Rect,
+        val radiusPx: Float,
+        val cardColor: Color,
+        val borderColor: Color
+    )
 }

@@ -109,7 +109,7 @@ object Backup {
     fun export(ctx: Context): String {
         val root = JSONObject()
         root.put("app", "DroidLinux")
-        root.put("version", "0.2.2")
+        root.put("version", "0.3.0")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("settings", settingsJson(Settings.state))
         val arr = JSONArray()
@@ -303,10 +303,11 @@ object Backup {
     }
 
     /** 诊断日志导出到 Download/DroidLinux/log/，返回文件名 */
-    fun exportLogs(ctx: Context): String {
+    fun exportLogs(ctx: Context, ids: List<Long>? = null): String {
         val name = "DroidLinux-log-${stamp()}.txt"
+        val sel = ids ?: Logs.sessions(ctx).map { it.id }
         Exports.saveToDownloads(ctx, "log", name, "text/plain") { out ->
-            out.write(Logs.dump().toByteArray(Charsets.UTF_8))
+            out.write(Logs.dumpSelected(ctx, sel).toByteArray(Charsets.UTF_8))
         }
         Logs.i("日志", "已导出诊断日志：Download/DroidLinux/log/$name")
         return name

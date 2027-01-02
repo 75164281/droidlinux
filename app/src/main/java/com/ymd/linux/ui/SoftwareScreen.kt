@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,9 +76,13 @@ fun SoftwareScreen(
             if (selectedId == null) selectedId = containers.firstOrNull()?.id
         }
     }
-    // 容器列表变化时若选中的容器被删掉则重新选第一个
-    if (selectedId != null && containers.none { it.id == selectedId }) selectedId = containers.firstOrNull()?.id
-    val cur = containers.firstOrNull { it.id == selectedId }
+    // 0.3.0：只能安装到「当前正在运行」的容器；已停止的容器不出现在选项里
+    val runningContainers = containers.filter {
+        val st = running[it.id]?.state
+        st == TerminalSession.State.RUNNING || st == TerminalSession.State.STARTING
+    }
+    if (selectedId == null || runningContainers.none { it.id == selectedId }) selectedId = runningContainers.firstOrNull()?.id
+    val cur = runningContainers.firstOrNull { it.id == selectedId }
     val categories = remember(recipes) { listOf("全部") + recipes.map { it.category }.distinct() }
     val shown = remember(recipes, cur, category) {
         recipes.filter { category == "全部" || it.category == category }
@@ -92,17 +93,16 @@ fun SoftwareScreen(
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
             DPageHeader("软件市场", "纯终端软件 · 按容器自动匹配 · 后台静默安装")
-            if (containers.isNotEmpty()) {
-                DText("安装到哪个容器", size = 11.5.sp, color = colors.textDim, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+            if (runningContainers.isNotEmpty()) {
+                DText("安装到哪个运行中的容器", size = 11.5.sp, color = colors.textDim, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    for (c in containers) {
+                    for (c in runningContainers) {
                         val sel = c.id == selectedId
-                        val run = running[c.id]?.state == TerminalSession.State.RUNNING || running[c.id]?.state == TerminalSession.State.STARTING
                         DChip(
-                            text = c.name + (if (run) " ●" else "") + " · " + c.pkg,
+                            text = c.name + " ● · " + c.pkg,
                             selected = sel,
                             onClick = { selectedId = c.id }
                         )
@@ -118,12 +118,13 @@ fun SoftwareScreen(
                 }
             }
         }
-        if (containers.isEmpty()) {
+        if (runningContainers.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 DEmptyState(
                     icon = Icons.Rounded.Apps,
-                    title = "还没有容器",
-                    desc = "先在「下载」里安装一个 Linux 系统，再回来打开软件市场，会根据容器的包管理器自动匹配可安装的软件。"
+                    title = if (containers.isEmpty()) "还没有容器" else "没有正在运行的容器",
+                    desc = if (containers.isEmpty()) "先在「下载」里安装一个 Linux 系统，再回来打开软件市场，会根据容器的包管理器自动匹配可安装的软件。"
+                    else "软件只能静默安装到正在运行的容器里。请先回主页打开一个容器，保持它运行，再回到这里选择它安装。"
                 )
             }
         } else {
@@ -180,7 +181,7 @@ private fun SoftwareCard(
                     recipe.gui -> "图形界面软件"
                     pkg != null -> "包：$pkg"
                     recipe.extra.isNotBlank() -> "官方安装脚本"
-                    else -> "当前容器包管理器（${container?.pkg ?: "?"}）暂无适配配方"
+                    else -> "当前系统不支持（${container?.pkg ?: "?"} 包管理器下暂无适配配方）"
                 }
                 DText(pkgText, size = 10.5.sp, color = colors.textDim.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -231,7 +232,7 @@ private fun SoftwareCard(
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DText(
-                        if (recipe.gui) "当前版本不可安装" else if (supported) "将读取软件包并在后台安装，不打开终端" else "换个支持 ${container?.pkg ?: ""} 的容器试试",
+                        if (recipe.gui) "当前版本不可安装" else if (supported) "将按容器包管理器（${container?.pkg ?: "?"}）自动匹配软件包并在后台安装" else "当前系统不支持：${recipe.packages.keys.joinToString("/")} 有配方，${container?.pkg ?: "?"} 暂无",
                         size = 10.5.sp, color = colors.textDim, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.width(8.dp))

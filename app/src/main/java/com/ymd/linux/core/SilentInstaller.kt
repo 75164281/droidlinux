@@ -51,6 +51,7 @@ object SilentInstaller {
             finish(key, State.FAILED, "当前容器的包管理器（${container.pkg}）没有这个软件的安装配方")
             return
         }
+        Logs.d("软件市场", "静默安装开始：${recipe.name} → ${container.name}（${container.pkg}），命令：${command.joinToString(" ")}")
         val session = TerminalSession(
             ctx = ctx.applicationContext,
             container = container,
@@ -74,11 +75,14 @@ object SilentInstaller {
                     Thread.sleep(500)
                 }
                 val text = session.emulator.allText()
+                // 安装结束后容器内容有变化，重算占用缓存
+                Store.recalcSizeAsync(container.id)
                 if (session.exitCode == 0) {
                     Logs.i("软件市场", "静默安装完成：${recipe.name} → ${container.name}")
                     finish(key, State.SUCCESS, "安装完成", text)
                 } else {
                     Logs.w("软件市场", "静默安装失败：${recipe.name} → ${container.name}，退出码 ${session.exitCode}")
+                    Logs.d("软件市场", "安装输出尾部：${text.takeLast(500).replace("\n", " | ")}")
                     finish(key, State.FAILED, "安装失败（退出码 ${session.exitCode}）", text)
                 }
             } catch (e: Throwable) {

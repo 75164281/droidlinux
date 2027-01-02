@@ -18,12 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Terminal
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,11 +73,19 @@ fun ContainersScreen(
     var deleteTarget by remember { mutableStateOf<Container?>(null) }
     var menuTarget by remember { mutableStateOf<Container?>(null) }
 
-    LaunchedEffect(refresh) {
+    val sizeVersion = Store.sizeVersion
+    LaunchedEffect(refresh, sizeVersion) {
         val list = withContext(Dispatchers.IO) { Store.list() }
         containers = list
+        // 0.3.0：优先读缓存；只有从未计算过的新容器才在后台补算一次，不再每次进主页全量扫描
         val map = withContext(Dispatchers.IO) {
-            list.associate { it.id to Store.dirSize(Store.dir(it)) }
+            val out = HashMap<String, Long>()
+            for (it in list) {
+                val cached = Store.cachedSize(it.id)
+                if (cached != null) out[it.id] = cached
+                else out[it.id] = Store.recalcSize(it.id)
+            }
+            out
         }
         sizes.clear()
         sizes.putAll(map)
@@ -91,7 +94,7 @@ fun ContainersScreen(
     Box(modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             // 与下载、设置页使用同一套标题栏间距（顶部 8 / 底部 8，右侧给 FPS 留位置）
-            DPageHeader("DroidLinux", "随身 Linux 容器")
+            DPageHeader("DroidLinux", "随身 Linux 容器", logo = true)
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -220,8 +223,9 @@ private fun ContainerCard(
             delay(1000)
         }
     }
-    // 0.2.2：记录卡片在窗口中的位置和圆角，进入终端时作为「边缘扩散到全屏」动画的起点
+    // 0.2.2 / 0.2.3：记录卡片在窗口中的位置、圆角、底色与描边色，进入终端时作为「卡片边缘扩散到全屏」动画的起点
     val density = LocalDensity.current
+    val cardTint = cardGlassTint().copy(alpha = 1f)
     var cardRect by remember { mutableStateOf<Rect?>(null) }
     DCard(
         modifier = Modifier
@@ -230,7 +234,12 @@ private fun ContainerCard(
             .animateContentSize(Motion.spatial()),
         onClick = {
             cardRect?.let { r ->
-                EnterZoom.remember(r, with(density) { 24.dp.toPx() })
+                EnterZoom.remember(
+                    rect = r,
+                    radiusPx = with(density) { 24.dp.toPx() },
+                    cardColor = cardTint,
+                    borderColor = colors.primary.copy(alpha = 0.62f)
+                )
             }
             onOpen()
         },

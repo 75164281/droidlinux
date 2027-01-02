@@ -60,6 +60,7 @@ object InstallManager {
                     confirmWaiters[container.id] = fut
                     try { fut.get() } finally { confirmWaiters.remove(container.id) }
                 })
+                Store.recalcSizeAsync(container.id)
                 update(task) { it.copy(stage = "完成", progress = 100, detail = "安装完成，可以进入终端了", running = false, error = null, awaitingConfirm = false) }
             } catch (e: RootfsInstaller.CancelledException) {
                 Logs.i("安装", "${d.name} 已取消导入")
@@ -109,6 +110,7 @@ object InstallManager {
                 RootfsInstaller.installFromUri(appCtx, uri, nm, Store.rootfs(container)) { stage, pct, detail ->
                     update(task) { it.copy(stage = stage, progress = pct.coerceIn(0, 100), detail = detail) }
                 }
+                Store.recalcSizeAsync(container.id)
                 update(task) { it.copy(stage = "完成", progress = 100, detail = "安装完成，可以进入终端了", running = false, error = null) }
             } catch (e: Exception) {
                 Logs.e("安装", "${d.name} 本地导入失败：${e.message}")

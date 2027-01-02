@@ -23,6 +23,9 @@ object Motion {
     /** Material 3 的 Emphasized 减速曲线（CubicBezier(0.2, 0, 0, 1)） */
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 
+    /** 0.3.0：Material 3 的 Emphasized 加速曲线（先慢后快，用于退出/收起） */
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
     /** Material 3 的 Emphasized 标准曲线 */
     val Emphasized = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 

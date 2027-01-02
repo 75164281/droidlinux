@@ -1,5 +1,8 @@
 package com.ymd.linux.core
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.ymd.linux.appContext
 import org.json.JSONObject
 import java.io.File
@@ -89,7 +92,47 @@ object Store {
             File(root, c.id).deleteRecursively()
         } catch (_: Exception) {
         }
+        removeSize(c.id)
     }
+
+    // ==================== 0.3.0 容器大小缓存 ====================
+    // 占用大小不再每次进主页都全量扫描（大容器递归很慢，会拖帧）；
+    // 只在容器退出 / 下载或安装软件完成时重新计算一次并落盘。
+    private val sizePrefs: android.content.SharedPreferences
+        get() = appContext.getSharedPreferences("container_sizes", android.content.Context.MODE_PRIVATE)
+
+    /** 缓存版本号：重新计算后 +1，主页观察它来刷新显示 */
+    var sizeVersion by mutableIntStateOf(0)
+        private set
+
+    fun cachedSize(id: String): Long? {
+        val v = sizePrefs.getLong(id, -1L)
+        return if (v >= 0) v else null
+    }
+
+    fun saveSize(id: String, bytes: Long) {
+        sizePrefs.edit().putLong(id, bytes.coerceAtLeast(0L)).apply()
+    }
+
+    fun removeSize(id: String) {
+        sizePrefs.edit().remove(id).apply()
+    }
+
+    /** 重新扫描某个容器的占用并写入缓存，返回新值 */
+    fun recalcSize(id: String): Long {
+        val c = byId(id) ?: return 0L
+        val bytes = dirSize(dir(c))
+        saveSize(id, bytes)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { sizeVersion++ }
+        return bytes
+    }
+
+    fun recalcSizeAsync(id: String) {
+        Thread({ runCatching { recalcSize(id) } }, "size-recalc-$id").apply { isDaemon = true }.start()
+    }
+
+    /** 安装/下载软件后调用：软件写进了容器目录，重新算占用 */
+    fun recalcSizeFor(c: Container) = recalcSizeAsync(c.id)
 
     /** 递归统计目录占用的字节数（用于"存储"页面显示空间占用） */
     fun dirSize(f: File): Long {

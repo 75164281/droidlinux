@@ -31,9 +31,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,10 +55,12 @@ import com.ymd.linux.core.Container
 import com.ymd.linux.core.Logs
 import com.ymd.linux.core.Runtime
 import com.ymd.linux.core.Settings
+import com.ymd.linux.core.Store
 import com.ymd.linux.term.TerminalSession
 import com.ymd.linux.ui.theme.DroidPalette
 import com.ymd.linux.ui.theme.DroidTheme
 import com.ymd.linux.ui.theme.Motion
+import com.ymd.linux.ui.theme.TerminalPalettes
 import kotlinx.coroutines.delay
 
 /**
@@ -86,7 +92,7 @@ fun DroidRoot() {
         cfg.smallestScreenWidthDp >= 600 -> 1.12f
         else -> 1f
     }
-    val uiScale = (if (settings.uiScaleAuto) autoScale else settings.uiScale).coerceIn(0.6f, 1.5f)
+    val uiScale = (if (settings.uiScaleAuto) autoScale else settings.uiScale).coerceIn(0.5f, 1.8f)
     val fontMult = when (settings.textSize) { 0 -> 0.88f; 2 -> 1.15f; else -> 1f }
 
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * uiScale, fontMult)) {
@@ -165,6 +171,8 @@ fun DroidRoot() {
                 s.terminate()
                 Logs.i("终端", "停止终端：${c.name}")
                 sessions.remove(s)
+                // 0.3.0：退出容器时重新计算一次容器占用并写缓存
+                Store.recalcSizeAsync(c.id)
                 if (activeSession === s) activeSession = null
                 if (floatingId == c.id) floatingId = null
             }
@@ -199,7 +207,13 @@ fun DroidRoot() {
             var zoomSession by remember { mutableStateOf<TerminalSession?>(null) }
             var zoomOrigin by remember { mutableStateOf<Rect?>(null) }
             var zoomRadiusPx by remember { mutableStateOf(0f) }
+            var zoomCardColor by remember { mutableStateOf(Color(0xFF101010)) }
+            var zoomBorderColor by remember { mutableStateOf(Color.White) }
             var rootWindowPos by remember { mutableStateOf(Offset.Zero) }
+            // 终端背景色：卡片扩散时底色从卡片色渐变到它
+            val zoomTermBg = remember(settings.termPalette, settings.termCustomBg, settings.termCustomFg, settings.termCustomCursor, colors) {
+                TerminalPalettes.resolve(settings, colors).bg
+            }
             val zoomProgress = remember { Animatable(0f) }
 
             CompositionLocalProvider(LocalBackdrop provides bgBackdrop) {
@@ -263,25 +277,29 @@ fun DroidRoot() {
                     val cur = activeSession
                     // 0.2.2：终端转场 —— 点击卡片后，卡片带圆角从原位置扩散到屏幕四边，无缝全屏显示终端；
                     // 退出时反向缩回卡片。转场期间这一层拦截全部触摸，底层主界面按钮不会被误触。
-                    val exitEase = remember { CubicBezierEasing(0.32f, 0f, 0.67f, 0.15f) }
+                    // 0.3.0 第 3 条：进入先快后慢（Emphasized decelerate），退出先慢后快（Emphasized accelerate），
+                    // 时长在 0.2.x（460 / 340ms）基础上整体放慢，让扩散变色过程看得更清楚
+                    val exitEase = remember { Motion.EmphasizedAccelerate }
                     LaunchedEffect(cur) {
                         if (cur != null) {
                             if (zoomSession == null) {
                                 val info = EnterZoom.take()
-                                zoomOrigin = info?.first
-                                zoomRadiusPx = info?.second ?: 0f
+                                zoomOrigin = info?.rect
+                                zoomRadiusPx = info?.radiusPx ?: 0f
+                                zoomCardColor = info?.cardColor ?: zoomTermBg
+                                zoomBorderColor = info?.borderColor ?: colors.primary.copy(alpha = 0.62f)
                                 zoomSession = cur
                                 zoomProgress.snapTo(0f)
-                                zoomProgress.animateTo(1f, tween(460, easing = Motion.EmphasizedDecelerate))
+                                zoomProgress.animateTo(1f, tween(720, easing = Motion.EmphasizedDecelerate))
                             } else {
                                 // 已在终端内切换会话（双指横滑 / 返回后台再打开）：直接切换内容，不重播放大
                                 zoomSession = cur
                                 if (zoomProgress.value < 0.999f) {
-                                        zoomProgress.animateTo(1f, tween(240, easing = Motion.EmphasizedDecelerate))
+                                        zoomProgress.animateTo(1f, tween(380, easing = Motion.EmphasizedDecelerate))
                                 }
                             }
                         } else if (zoomSession != null) {
-                            zoomProgress.animateTo(0f, tween(340, easing = exitEase))
+                            zoomProgress.animateTo(0f, tween(560, easing = exitEase))
                             zoomSession = null
                         }
                     }
@@ -321,16 +339,33 @@ fun DroidRoot() {
                                         val path = Path().apply {
                                             addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
                                         }
+                                        // 0.2.3：卡片表面本身扩散 —— 底色从卡片色渐变到终端背景色
+                                        val smooth = p * p * (3f - 2f * p)
+                                        val surface = lerp(zoomCardColor, zoomTermBg, smooth)
+                                        drawPath(path, surface)
+                                        // 终端内容在扩散过程中逐渐显现
                                         clipPath(path) {
                                             this@drawWithContent.drawContent()
+                                        }
+                                        // 主题色描边线跟随边缘放大，铺满全屏时淡出消失
+                                        val borderAlpha = (1f - ((p - 0.72f) / 0.28f)).coerceIn(0f, 1f)
+                                        if (borderAlpha > 0.01f && p < 0.999f) {
+                                            drawPath(
+                                                path = path,
+                                                color = zoomBorderColor.copy(alpha = zoomBorderColor.alpha * borderAlpha),
+                                                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                            )
                                         }
                                     }
                             ) {
                                 Box(
                                     Modifier.fillMaxSize().graphicsLayer {
-                                        val sp = 0.94f + 0.06f * zoomProgress.value.coerceIn(0f, 1f)
+                                        val p = zoomProgress.value.coerceIn(0f, 1f)
+                                        val sp = 0.94f + 0.06f * p
                                         scaleX = sp
                                         scaleY = sp
+                                        // 终端内容在卡片表面扩散的中段淡入，避免起始就看到被裁切的终端画面
+                                        alpha = ((p - 0.08f) / 0.5f).coerceIn(0f, 1f)
                                         transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     }
                                 ) {
@@ -419,6 +454,12 @@ fun DroidRoot() {
 
                     // 切到后台/悬浮窗后回主页时刷新列表大小等不影响
                     if (sessions.isEmpty() && floatingId != null) floatingId = null
+
+                    // 0.3.0 第 7 条：开屏动画（图标放大 → 蓝绿终端图案飞成标题旁的徽标组件）
+                    var showSplash by remember { mutableStateOf(true) }
+                    if (showSplash) {
+                        SplashOverlay(colors = colors, onFinished = { showSplash = false })
+                    }
                 }
             }
         }

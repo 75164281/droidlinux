@@ -115,6 +115,11 @@ object DroidPalette {
     /** 由强调色推导一个协调的对比辅助色：色相旋转 ±150°，同时改变明度，深浅模式分别适配 */
     fun complement(seed: Int, dark: Boolean): Int {
         val c = Color(seed)
+        // 0.3.0：无彩色（白/黑/灰）没有色相，不能凭空旋转出绿色；给一个同色相的灰阶
+        if (saturation(c) < 0.05f) {
+            val l = if (dark) 0.62f else 0.42f
+            return argb(hsl(0f, 0f, l))
+        }
         val h = (hue(c) + 150f) % 360f
         val sat = saturation(c).coerceIn(0.28f, 0.72f) * if (dark) 0.82f else 0.78f
         val lum = if (dark) 0.68f else 0.50f
@@ -138,15 +143,40 @@ object DroidPalette {
         val sh = hue(sc)
         val ssat = saturation(sc)
 
-        val p = if (dark) hsl(h, sat.coerceIn(0.30f, 0.82f) * 0.86f, 0.66f)
+        // 0.3.0：无彩色（纯白 / 纯黑 / 灰）不再被 hue()=0 当成红色、也不再硬抬饱和度。
+        // 高/中/低几层只按明度区分深浅，保证选白得到白灰、选灰得到灰，而不是淡红。
+        val achromatic = sat < 0.05f
+        val p: Color
+        val pMid: Color
+        val pLow: Color
+        if (achromatic) {
+            val white = c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f
+            val baseL = if (dark) (0.55f + white * 0.36f).coerceIn(0.55f, 0.92f)
+                        else (0.28f + white * 0.30f).coerceIn(0.28f, 0.60f)
+            p = hsl(0f, 0f, baseL)
+            pMid = hsl(0f, 0f, baseL * 0.80f)
+            pLow = hsl(0f, 0f, baseL * 0.62f)
+        } else {
+            p = if (dark) hsl(h, sat.coerceIn(0.30f, 0.82f) * 0.86f, 0.66f)
                 else hsl(h, sat.coerceIn(0.30f, 0.78f) * 0.82f, 0.55f)
-        val s2 = if (dark) hsl(sh, ssat.coerceIn(0.26f, 0.72f) * 0.86f, 0.68f)
+            pMid = desaturate(p, 0.24f)
+            pLow = desaturate(p, 0.46f)
+        }
+        val achromaticSec = ssat < 0.05f
+        val s2: Color
+        val sMid: Color
+        val sLow: Color
+        if (achromaticSec) {
+            val baseL = if (dark) 0.66f else 0.45f
+            s2 = hsl(0f, 0f, baseL)
+            sMid = hsl(0f, 0f, baseL * 0.80f)
+            sLow = hsl(0f, 0f, baseL * 0.64f)
+        } else {
+            s2 = if (dark) hsl(sh, ssat.coerceIn(0.26f, 0.72f) * 0.86f, 0.68f)
                  else hsl(sh, ssat.coerceIn(0.26f, 0.70f) * 0.82f, 0.50f)
-
-        val pMid = desaturate(p, 0.24f)
-        val pLow = desaturate(p, 0.46f)
-        val sMid = desaturate(s2, 0.22f)
-        val sLow = desaturate(s2, 0.44f)
+            sMid = desaturate(s2, 0.22f)
+            sLow = desaturate(s2, 0.44f)
+        }
 
         return if (dark) {
             val bg = Color(0xFF000000)

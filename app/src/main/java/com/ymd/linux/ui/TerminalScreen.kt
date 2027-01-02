@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,13 +50,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandMore
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,11 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,6 +84,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -158,6 +160,7 @@ fun TerminalScreen(
     var termCols by remember { mutableIntStateOf(0) }
     var fontSize by remember(session) { mutableFloatStateOf(settings.termFontSize) }
     var lastZoomAt by remember { mutableLongStateOf(0L) }
+    var showTermHistory by remember { mutableStateOf(false) }
     var vkOffset by remember { mutableStateOf(IntOffset.Zero) }
     var vkZoom by remember { mutableFloatStateOf(if (landscape) 0.76f else 0.86f) }
     var vkLocked by remember { mutableStateOf(false) }
@@ -165,6 +168,13 @@ fun TerminalScreen(
     var vkFloating by remember { mutableStateOf(false) }
     var barFloating by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
+
+    // 0.2.3：竖屏信息栏两段式动画 —— 先淡出工具栏/键盘（panelAlpha），再从底部向上展开信息栏（infoProgress）
+    val panelAlpha = remember { Animatable(1f) }
+    val infoProgress = remember { Animatable(0f) }
+    val infoAnimating by remember { derivedStateOf { infoProgress.value > 0.001f } }
+    val panelStillFading by remember { derivedStateOf { panelAlpha.value > 0.01f } }
+    var rowPanelPx by remember { mutableFloatStateOf(0f) }
 
     DisposableEffect(session) {
         TerminalHistory.attach(session.emulator, session.container.id)
@@ -191,8 +201,23 @@ fun TerminalScreen(
     }
     // 横屏默认展开信息栏；竖屏默认收起
     LaunchedEffect(landscape) {
+        if (!landscape) {
+            // 回到竖屏时直接以收起态为起点，不把横屏的展开状态带过来
+            infoProgress.snapTo(0f)
+            panelAlpha.snapTo(1f)
+        }
         infoExpanded = landscape
         stripOpen = false
+    }
+    // 0.2.3：竖屏展开 = 先淡出工具栏/键盘，再展开信息栏；收纳 = 先收回信息栏，再淡入工具栏/键盘
+    LaunchedEffect(infoExpanded) {
+        if (infoExpanded) {
+            panelAlpha.animateTo(0f, tween(130, easing = Motion.Emphasized))
+            infoProgress.animateTo(1f, tween(300, easing = Motion.EmphasizedDecelerate))
+        } else {
+            infoProgress.animateTo(0f, tween(230, easing = Motion.Emphasized))
+            panelAlpha.animateTo(1f, tween(140))
+        }
     }
     // 0.2.0：悬浮工具栏 / 悬浮键盘不再强制收起信息栏，信息栏可独立展开/收起且不影响悬浮面板
     val infoStrip = landscape && imeVisible
@@ -252,7 +277,7 @@ fun TerminalScreen(
 
     fun copyScreen(text: String) {
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(ctx, "已复制屏幕文字", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "已复制到剪贴板（${text.length} 字）", Toast.LENGTH_SHORT).show()
     }
     fun pasteClipboard() {
         val t = clipboard.getText()?.text
@@ -268,11 +293,12 @@ fun TerminalScreen(
     val shapePanel = RoundedCornerShape(20.dp)
     val strokeOn = settings.strokeEnabled
     val leftHalf = screenW / 2
-    // 0.2.2：横屏左下工具栏/键盘整体再缩小一点，仍锚定在左下角
-    val landPanelW = (leftHalf - 18.dp).coerceIn(210.dp, 300.dp)
-    val landPanelH = 132.dp
+    // 0.2.3：横屏左下工具栏/键盘再缩小一档，仍锚定在左下角
+    val landPanelW = (leftHalf - 22.dp).coerceIn(188.dp, 264.dp)
+    val landPanelH = 114.dp
     val stripW = 176.dp
-    val landLeftPad = if (infoStrip) stripW + 8.dp else leftHalf + 8.dp
+    // 0.2.3：右侧终端再往左靠到信息栏右边，留一点间隔，不越过左侧信息栏
+    val landLeftPad = if (infoStrip) stripW + 8.dp else 6.dp + landPanelW + 8.dp
 
     val vkFloatWidth = if (landscape) {
         landPanelW
@@ -338,10 +364,16 @@ fun TerminalScreen(
         val portraitCell = (maxWidth - 24.dp) / 7.84f
         val portraitPanelH = (portraitCell * 0.78f * portraitRowCount + portraitCell * 0.14f * (portraitRowCount - 1) + 10.dp)
             .coerceAtLeast(96.dp)
-        // 0.2.2：横屏信息栏展开（或悬浮面板开启）时高度铺满左半屏，允许覆盖到左下工具栏上，两者可以重合
-        val landInfoFullH = (maxHeight - 8.dp).coerceAtLeast(120.dp)
+        // 0.2.3：横屏信息栏高度 —— 工具栏未悬浮时底边停在它上边缘上方一点点（有明确下边界）；
+        // 工具栏/键盘悬浮时延伸到底部边距，铺满左半屏高度。
+        val landInfoFullH = (maxHeight - 10.dp).coerceAtLeast(120.dp)
+        val landInfoBoundedH = (maxHeight - landPanelH - 16.dp).coerceAtLeast(120.dp)
         val landFloating = landscape && (barFloating || vkFloating)
-        val landExpanded = infoExpanded || landFloating
+        val landInfoState = when {
+            landFloating -> 2
+            infoExpanded -> 1
+            else -> 0
+        }
 
         if (!landscape) {
             // ================= 竖屏：终端内容 + 底部工具栏/键盘/信息栏 =================
@@ -357,97 +389,118 @@ fun TerminalScreen(
                     onCopyRequest = { copyScreen(it) },
                     onTap = {},
                     onZoom = { ratio -> onZoomRatio(ratio) },
-                    onSwipeSwitch = { dir -> if (dir > 0) onSwitchNext() else onSwitchPrev() }
+                    onSwipeSwitch = { dir -> if (dir > 0) onSwitchNext() else onSwitchPrev() },
+                    fontPath = settings.termFontPath,
+                    onPasteRequest = { pasteClipboard() },
+                    onHistoryRequest = { showTermHistory = true }
                 )
 
                 if (!imeVisible) {
-                    // 0.2.2：竖屏底部区域在「收起态 / 展开态」之间带滑动+淡入淡出动画。
-                    // 展开时高度沿用收起态记录的总高度，底部信息行原位不动，新增内容显示在它上方。
-                    AnimatedContent(
-                        targetState = infoExpanded,
-                        transitionSpec = {
-                            if (targetState) {
-                                (fadeIn(tween(220)) + slideInVertically(tween(320, easing = Motion.EmphasizedDecelerate)) { it / 6 }) togetherWith
-                                    (fadeOut(tween(140)) + slideOutVertically(tween(220, easing = Motion.Emphasized)) { it / 8 })
-                            } else {
-                                (fadeIn(tween(220)) + slideInVertically(tween(320, easing = Motion.EmphasizedDecelerate)) { -it / 6 }) togetherWith
-                                    (fadeOut(tween(140)) + slideOutVertically(tween(220, easing = Motion.Emphasized)) { -it / 8 })
-                            }
-                        },
-                        label = "portraitInfoPanel",
-                        modifier = Modifier.fillMaxWidth()
-                    ) { expanded ->
-                        if (expanded) {
-                            TerminalInfoPanel(
-                                session = session, memMb = memMb, cpuPct = cpuPct,
-                                rows = termRows, cols = termCols, fontSize = fontSize,
-                                landscape = false, expanded = true,
-                                modifier = Modifier.fillMaxWidth().height(toolbarAreaH)
-                                    .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-                                onBack = onClose, onToggle = { setInfoExpanded(false) }
-                            )
-                        } else {
-                            Column(Modifier.fillMaxWidth().onSizeChanged { sz ->
+                    // 0.2.3：竖屏底部两段式动画。
+                    // 展开：工具栏/键盘先淡出 → 信息栏从底部向上揭开；收纳：信息栏先收回 → 工具栏/键盘再淡入。
+                    // 底部信息行在两种状态下都固定在同一位置（展开层的行与收起层行重合），只在上方增减内容。
+                    val fixedBarVisible = vkMode == 0 && showBar && !barFloating
+                    val fixedKbVisible = vkMode == 1 && !vkFloating
+                    val keepPanelForFade = infoExpanded && vkMode == 0 && !barFloating && panelStillFading
+                    Box(
+                        Modifier.fillMaxWidth().then(
+                            if (infoExpanded || infoAnimating) Modifier.height(toolbarAreaH)
+                            else Modifier.onSizeChanged { sz ->
                                 // 只在非悬浮、工具栏模式收起态记录，作为信息栏展开高度基准
                                 if (vkMode == 0 && showBar && !barFloating) {
                                     val h = with(density) { sz.height.toDp() }
                                     if (h > 90.dp) toolbarAreaH = h
                                 }
-                            }) {
-                                val fixedBarVisible = vkMode == 0 && showBar && !barFloating
-                                val fixedKbVisible = vkMode == 1 && !vkFloating
-                                if (fixedBarVisible || fixedKbVisible) {
-                                    Box(
-                                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)
-                                            .height(portraitPanelH)
-                                            .terminalGlass(shapePanel, colors.surface.copy(alpha = 0.34f), 18, 12, strokeOn, colors.outline)
-                                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                                    ) {
-                                        // 0.2.2：工具栏与电脑键盘在同一固定尺寸盒子里原地淡入淡出（无级切换，不复位）
-                                        AnimatedContent(
-                                            targetState = vkMode,
-                                            transitionSpec = {
-                                                (fadeIn(tween(200)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith
-                                                    (fadeOut(tween(130)) + scaleOut(targetScale = 0.985f, animationSpec = tween(150)))
-                                            },
-                                            label = "portraitPanelMode",
-                                            modifier = Modifier.fillMaxSize()
-                                        ) { mode ->
-                                            if (mode == 0) {
-                                                keybar(onHide = { showBar = false }, modifier = Modifier.fillMaxSize(), fillHeight = true)
-                                            } else {
-                                                VirtualKeyboard(
-                                                    session = session, stroke = settings.keyStroke,
-                                                    onBack = { vkMode = 0 },
-                                                    floating = false,
-                                                    onFloatToggle = { vkFloating = true; vkOffset = IntOffset.Zero },
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    fillHeight = true
-                                                )
-                                            }
+                            }
+                        )
+                    ) {
+                        // 基础层：工具栏/键盘 + 底部信息行（自然布局，贴底对齐）
+                        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+                            if (fixedBarVisible || fixedKbVisible || keepPanelForFade) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .height(portraitPanelH)
+                                        .graphicsLayer { alpha = panelAlpha.value }
+                                        .terminalGlass(shapePanel, colors.surface.copy(alpha = 0.34f), 18, 12, strokeOn, colors.outline)
+                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                ) {
+                                    // 0.2.2：工具栏与电脑键盘在同一固定尺寸盒子里原地淡入淡出（无级切换，不复位）
+                                    AnimatedContent(
+                                        targetState = vkMode,
+                                        transitionSpec = {
+                                            (fadeIn(tween(200)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith
+                                                (fadeOut(tween(130)) + scaleOut(targetScale = 0.985f, animationSpec = tween(150)))
+                                        },
+                                        label = "portraitPanelMode",
+                                        modifier = Modifier.fillMaxSize()
+                                    ) { mode ->
+                                        if (mode == 0) {
+                                            keybar(onHide = { showBar = false }, modifier = Modifier.fillMaxSize(), fillHeight = true)
+                                        } else {
+                                            VirtualKeyboard(
+                                                session = session, stroke = settings.keyStroke,
+                                                onBack = { vkMode = 0 },
+                                                floating = false,
+                                                onFloatToggle = { vkFloating = true; vkOffset = IntOffset.Zero },
+                                                modifier = Modifier.fillMaxSize(),
+                                                fillHeight = true
+                                            )
                                         }
                                     }
-                                    Spacer(Modifier.height(4.dp))
                                 }
-                                if (vkMode == 0 && !showBar && !barFloating) {
-                                    Box(
-                                        Modifier.padding(top = 2.dp)
-                                            .clip(squircle(14.dp))
-                                            .background(colors.surface.copy(alpha = 0.86f))
-                                            .droidClick { showBar = true }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                                    ) { DText("显示工具栏", size = 11.5.sp, color = colors.primary, weight = FontWeight.SemiBold) }
-                                    Spacer(Modifier.height(4.dp))
-                                }
-                                // 底部信息栏（收纳态）：底行保持原有内容，只把内存标签换成 FPS
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            if (vkMode == 0 && !showBar && !barFloating && !infoExpanded) {
+                                Box(
+                                    Modifier.padding(top = 2.dp)
+                                        .clip(squircle(14.dp))
+                                        .background(colors.surface.copy(alpha = 0.86f))
+                                        .droidClick { showBar = true }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) { DText("显示工具栏", size = 11.5.sp, color = colors.primary, weight = FontWeight.SemiBold) }
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            // 底部信息栏（收纳态底行）：始终留在原位，不参与位移
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .graphicsLayer { alpha = 1f - infoProgress.value }
+                                    .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .onSizeChanged { rowPanelPx = it.height.toFloat() }
+                            ) {
                                 TerminalInfoPanel(
                                     session = session, memMb = memMb, cpuPct = cpuPct,
                                     rows = termRows, cols = termCols, fontSize = fontSize,
                                     landscape = false, expanded = false,
-                                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     onBack = onClose, onToggle = { setInfoExpanded(true) }
                                 )
                             }
+                        }
+
+                        // 展开层：与基础层同尺寸、贴底；按 infoProgress 从底部向上揭开（底行位置与基础层一致）
+                        if (infoExpanded || infoAnimating) {
+                            TerminalInfoPanel(
+                                session = session, memMb = memMb, cpuPct = cpuPct,
+                                rows = termRows, cols = termCols, fontSize = fontSize,
+                                landscape = false, expanded = true,
+                                modifier = Modifier.matchParentSize()
+                                    .navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .drawWithContent {
+                                        val p = infoProgress.value.coerceIn(0f, 1f)
+                                        val h = size.height
+                                        val rp = rowPanelPx.coerceIn(0f, h)
+                                        val visible = rp + (h - rp) * p
+                                        clipRect(
+                                            left = 0f,
+                                            top = (h - visible).coerceAtLeast(0f),
+                                            right = size.width,
+                                            bottom = h
+                                        ) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    },
+                                onBack = onClose, onToggle = { setInfoExpanded(false) }
+                            )
                         }
                     }
                 }
@@ -465,7 +518,10 @@ fun TerminalScreen(
                 onCopyRequest = { copyScreen(it) },
                 onTap = {},
                 onZoom = { ratio -> onZoomRatio(ratio) },
-                onSwipeSwitch = { dir -> if (dir > 0) onSwitchNext() else onSwitchPrev() }
+                onSwipeSwitch = { dir -> if (dir > 0) onSwitchNext() else onSwitchPrev() },
+                fontPath = settings.termFontPath,
+                onPasteRequest = { pasteClipboard() },
+                onHistoryRequest = { showTermHistory = true }
             )
 
             // 左半信息区 / 系统输入法打开时的加宽信息条
@@ -478,15 +534,15 @@ fun TerminalScreen(
                     onBack = onClose
                 )
             } else {
-                // 0.2.2：横屏信息栏。收纳态最上面一行显示名字 + FPS，与竖屏收纳态外观一致，只是方向相反；
-                // 展开内容显示在这一行下方；展开不会顶掉工具栏，两者可以重合；
-                // 工具栏/键盘切到悬浮模式时，信息栏自动扩散铺满左半屏高度（左右宽度不变），带高度动画。
+                // 0.2.3：横屏信息栏。收纳态最上面一行显示名字 + FPS，与竖屏收纳态外观一致，只是方向相反；
+                // 展开状态（默认展开）：工具栏/键盘未悬浮时底边停在它上边缘上方一点点，位置不悬浮时铺满到底部边距，
+                // 不会顶掉工具栏；工具栏/键盘切到悬浮模式时自动扩散到左半屏全高（左右宽度不变），带高度动画。
                 Box(
                     Modifier.align(Alignment.TopStart).statusBarsPadding()
                         .padding(start = 6.dp, top = 4.dp).width(landPanelW)
                 ) {
                     AnimatedContent(
-                        targetState = landExpanded,
+                        targetState = landInfoState,
                         transitionSpec = {
                             ContentTransform(
                                 targetContentEnter = fadeIn(tween(220, easing = Motion.EmphasizedDecelerate)),
@@ -496,12 +552,18 @@ fun TerminalScreen(
                             )
                         },
                         label = "landInfoPanel"
-                    ) { expanded ->
+                    ) { st ->
+                        val expanded = st > 0
+                        val panelH = when (st) {
+                            2 -> landInfoFullH
+                            1 -> landInfoBoundedH
+                            else -> null
+                        }
                         TerminalInfoPanel(
                             session = session, memMb = memMb, cpuPct = cpuPct,
                             rows = termRows, cols = termCols, fontSize = fontSize,
                             landscape = true, expanded = expanded,
-                            modifier = Modifier.fillMaxWidth().then(if (expanded) Modifier.height(landInfoFullH) else Modifier),
+                            modifier = Modifier.fillMaxWidth().then(if (panelH != null) Modifier.height(panelH) else Modifier),
                             onBack = onClose,
                             onToggle = if (landFloating) null else { { setInfoExpanded(!infoExpanded) } }
                         )
@@ -676,6 +738,21 @@ fun TerminalScreen(
             }
         }
 
+        if (showTermHistory) {
+            TerminalHistoryDialog(
+                containerName = session.container.name,
+                records = TerminalHistory.sessionsFor(session.container.id),
+                onDismiss = { showTermHistory = false },
+                onCopy = { t -> copyScreen(t) },
+                onInsert = { t ->
+                    val n = TerminalHistory.restoreRecord(session, t)
+                    if (n > 0) Toast.makeText(ctx, "已把 ${n} 行历史插入当前终端缓冲区", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(ctx, "这段历史为空或未能插入", Toast.LENGTH_SHORT).show()
+                    showTermHistory = false
+                }
+            )
+        }
+
         // ---------------- 隐形系统输入法输入框 ----------------
         AndroidView(
             factory = { c ->
@@ -687,6 +764,62 @@ fun TerminalScreen(
             modifier = Modifier.size(1.dp).alpha(0f)
         )
       }
+    }
+}
+
+@Composable
+private fun TerminalHistoryDialog(
+    containerName: String,
+    records: List<TerminalHistory.Record>,
+    onDismiss: () -> Unit,
+    onCopy: (String) -> Unit,
+    onInsert: (String) -> Unit
+) {
+    val colors = LocalDroid.current
+    var selected by remember { mutableStateOf<Long?>(null) }
+    val current = records.firstOrNull { it.id == selected } ?: records.firstOrNull()
+    DDialog(onDismiss = onDismiss, title = "终端历史 · $containerName") {
+        if (records.isEmpty()) {
+            DText("这个容器还没有历史记录。每次打开终端的内容都会自动保存一段。", size = 12.5.sp, color = colors.textDim)
+            Spacer(Modifier.height(12.dp))
+            DConfirmButtons("关闭", onConfirm = onDismiss, onDismiss = onDismiss)
+            return@DDialog
+        }
+        DText("共 ${records.size} 段 · 双指从上往下滑可随时呼出", size = 11.sp, color = colors.textDim)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(0.9f).heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                for (r in records) {
+                    val sel = r.id == current?.id
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(squircle(11.dp))
+                            .background(if (sel) colors.primary.copy(alpha = 0.16f) else colors.surfaceHigh.copy(alpha = 0.35f))
+                            .droidClick { selected = r.id }.padding(horizontal = 9.dp, vertical = 7.dp)
+                    ) {
+                        DText(TerminalHistory.title(r.time), size = 11.5.sp, weight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                        DText("${r.text.lines().size} 行", size = 10.sp, color = colors.textDim)
+                    }
+                }
+            }
+            Column(
+                Modifier.weight(1.1f).heightIn(max = 320.dp).clip(squircle(11.dp))
+                    .background(Color(0xFF050807)).padding(8.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                DText(current?.text.orEmpty().takeLast(6000), size = 10.sp, color = Color(0xFFDDEBDD), family = FontFamily.Monospace)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (current != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DButton("复制这段", onClick = { onCopy(current.text) }, primary = false, modifier = Modifier.weight(1f), height = 38.dp)
+                DButton("插入当前终端", onClick = { onInsert(current.text) }, primary = true, modifier = Modifier.weight(1f), height = 38.dp)
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            DChip("关闭", selected = false, onClick = onDismiss)
+        }
     }
 }
 
@@ -855,8 +988,9 @@ private fun TerminalChevron(
             val w = this.size.width
             val h = this.size.height
             val sw = 2.2.dp.toPx()
-            drawLine(tint, Offset(w * 0.16f, h * 0.32f), Offset(w * 0.5f, h * 0.68f), sw, StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.5f, h * 0.68f), Offset(w * 0.84f, h * 0.38f), sw, StrokeCap.Round)
+            // 0.2.3：左右两段完全镜像对称（起止高度、水平跨度一致），旋转成向上/向左后视觉一致
+            drawLine(tint, Offset(w * 0.16f, h * 0.30f), Offset(w * 0.5f, h * 0.64f), sw, StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.5f, h * 0.64f), Offset(w * 0.84f, h * 0.30f), sw, StrokeCap.Round)
         }
     }
 }

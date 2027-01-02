@@ -42,8 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -1185,14 +1184,23 @@ fun DConfirmButtons(
  * 标题下描述区只预留两行小字空间；大标题不加粗、字号比 0.0.8 再大一点。
  */
 @Composable
-fun DPageHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+fun DPageHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier, logo: Boolean = false) {
     val colors = LocalDroid.current
     val compact = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     Column(
         modifier.fillMaxWidth().heightIn(min = if (compact) 78.dp else 136.dp)
             .padding(start = 4.dp, end = 76.dp, top = if (compact) 14.dp else 56.dp, bottom = 4.dp)
     ) {
-        DText(title, size = 30.sp, weight = FontWeight.SemiBold, color = colors.text)
+        if (logo) {
+            // 0.3.0 开屏动画落点：标题前的终端小徽标（与 SplashOverlay 最终位置对齐）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TerminalGlyphBadge(size = 28.dp)
+                Spacer(Modifier.width(8.dp))
+                DText(title, size = 30.sp, weight = FontWeight.SemiBold, color = colors.text)
+            }
+        } else {
+            DText(title, size = 30.sp, weight = FontWeight.SemiBold, color = colors.text)
+        }
         Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
         Box(Modifier.fillMaxWidth().height(if (compact) 20.dp else 36.dp)) {
             if (!subtitle.isNullOrEmpty()) {
@@ -1242,9 +1250,12 @@ fun DEmptyState(icon: ImageVector, title: String, desc: String, action: (@Compos
 // ============================ 日志面板 ============================
 
 @Composable
-fun DLogsPanel(modifier: Modifier = Modifier) {
+fun DLogsPanel(
+    modifier: Modifier = Modifier,
+    entries: List<Logs.Entry> = Logs.entries,
+    live: Boolean = true
+) {
     val colors = LocalDroid.current
-    val entries = Logs.entries
     if (entries.isEmpty()) {
         DText("暂无日志", modifier = modifier.padding(16.dp), color = colors.textDim)
         return

@@ -20,8 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
+import com.ymd.linux.ui.icons.Icons
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +95,35 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
     var exportPick by remember { mutableStateOf(false) }
     var containers by remember { mutableStateOf<List<Container>>(emptyList()) }
     var fontSizeEdit by remember { mutableStateOf(false) }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val res = runCatching {
+                val dir = java.io.File(ctx.filesDir, "terminal_fonts").apply { mkdirs() }
+                val name = (ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) c.getString(idx) else null
+                    } else null
+                } ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val dest = java.io.File(dir, name)
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { out -> input.copyTo(out) }
+                } ?: return@runCatching null
+                // 校验：能创建 Typeface 且能测出宽度才接受，失败自动回退系统等宽字体
+                val tf = android.graphics.Typeface.createFromFile(dest)
+                val p = android.graphics.Paint().apply { typeface = tf; textSize = 24f }
+                if (dest.length() > 30L * 1024 * 1024 || p.measureText("M") <= 0.5f) {
+                    dest.delete(); null
+                } else dest
+            }.getOrNull()
+            if (res == null) {
+                Toast.makeText(ctx, "字体文件无效或过大（>30MB），已保留原字体", Toast.LENGTH_LONG).show()
+            } else {
+                Settings.update { it.copy(termFontPath = res.absolutePath) }
+                Toast.makeText(ctx, "已应用字体：${res.name}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         containers = withContext(Dispatchers.IO) { runCatching { Store.list() }.getOrDefault(emptyList()) }
     }
@@ -130,6 +158,26 @@ private fun TerminalSettingsInner(showClipboard: Boolean, onCopy: () -> Unit, on
                     modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    DText("终端字体", size = 14.sp)
+                    DText(
+                        if (s.termFontPath.isBlank()) "系统等宽字体" else java.io.File(s.termFontPath).name,
+                        size = 11.sp, color = colors.textDim, maxLines = 1
+                    )
+                }
+                DButton("导入字体", onClick = { fontPicker.launch(arrayOf("*/*")) }, primary = false, height = 36.dp)
+                if (s.termFontPath.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    DButton("恢复", onClick = {
+                        Settings.update { it.copy(termFontPath = "") }
+                        Toast.makeText(ctx, "已恢复系统等宽字体", Toast.LENGTH_SHORT).show()
+                    }, primary = false, height = 36.dp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            DText("支持 .ttf / .otf 等字体文件；格式不对会拒绝并回退，宽字符按 2 格对齐。", size = 10.5.sp, color = colors.textDim)
         }
 
         // ---------------- 配色：与「莫奈取色」统一的莫奈配色展开抽屉 ----------------

@@ -30,20 +30,21 @@ data class AppSettings(
     val uiScaleAuto: Boolean = false,          // 自动适配屏幕
     val textSize: Int = 1,                     // 0 小 / 1 标准 / 2 大（不跟随系统字体）
     val strokeEnabled: Boolean = true,
-    val bgMode: Int = 1,                       // 0 纯色 / 1 主题渐变 / 2 自定义渐变 / 3 壁纸
+    val bgMode: Int = 3,                       // 0 纯色 / 1 主题渐变 / 2 自定义渐变 / 3 壁纸（0.3.0 默认官方壁纸）
     val bgColor1: Int = 0,
     val bgColor2: Int = 0,
     val bgStops: String = "",
     val bgGradDir: Int = 8,                    // 0..7 八个方向，8 动态渐变
-    val bgWallpaper: String = "",
-    val bgWallpaperDim: Float = 0.35f,
-    val bgWallpaperBlur: Int = 0,
+    val bgWallpaper: String = "official:2",
+    val bgWallpaperDim: Float = 0.35f,          // 0.3.0 起废弃，仅保留备份兼容
+    val bgWallpaperBlur: Int = 11,
     val bgWallpaperAlpha: Float = 1f,
+    val bgWallpaperSat: Float = 1f,             // 0.3.0 壁纸饱和度 0..2 (0..200%%)
     val showFps: Boolean = false,
 
     // ---------- 卡片外观 ----------
     val pureColorMode: Boolean = true,         // 纯色模式：关闭透明和磨砂计算
-    val cardAlpha: Float = 1f,                 // 默认不透明
+    val cardAlpha: Float = 0.48f,              // 0.3.0 默认 48%%
     val cardBlur: Float = 0f,                  // 默认不磨砂
     val cardFollowTheme: Boolean = true,
     val cardColor: Int = 0,
@@ -56,10 +57,12 @@ data class AppSettings(
     val termCustomBg: Int = 0xFF050807.toInt(),
     val termCustomFg: Int = 0xFFE8F0EA.toInt(),
     val termCustomCursor: Int = 0xFF3FD9A4.toInt(),
+    val termFontPath: String = "",             // 0.3.0 自定义终端字体文件路径
     val keepScreenOn: Boolean = true,
     val longPressCopy: Boolean = true,
     val showStatusInfo: Boolean = true,
     val detailLog: Boolean = false,            // 详细运行日志
+    val logRetention: Int = 20,                // 0.3.0 日志保留次数，0 = 无限
 
     // ---------- 按键栏 ----------
     val keybarRows: String = KeybarConfig.defaultEncoded(),
@@ -106,6 +109,18 @@ object Settings {
         val storedScrollback = if (migrated) prefs.getInt("termScrollback", d.termScrollback) else -1
 
         // 0.0.9：旧的 0.0.7 默认 0.68/18 迁移成关闭透明+磨砂的默认状态
+        // 0.3.0：默认切到官方壁纸（模糊 11）+ 卡片透明度 48%%；只迁移未记录过的新版本标记
+        val migrated300 = prefs.getBoolean("v300Migrated", false)
+        if (!migrated300) {
+            val ed = prefs.edit()
+            // 0.3.0 默认背景改为「壁纸」模式 + 官方黑银液态壁纸，默认模糊 11；只迁移这一次
+            if (prefs.getString("bgWallpaper", "").isNullOrBlank()) ed.putString("bgWallpaper", d.bgWallpaper)
+            ed.putInt("bgMode", 3)
+            if (prefs.getInt("bgWallpaperBlur", 0) == 0) ed.putInt("bgWallpaperBlur", d.bgWallpaperBlur)
+            val oldAlpha = prefs.getFloat("cardAlpha", 1f)
+            if (!prefs.contains("cardAlpha") || kotlin.math.abs(oldAlpha - 1f) < 0.01f) ed.putFloat("cardAlpha", d.cardAlpha)
+            ed.putBoolean("v300Migrated", true).apply()
+        }
         val migrated8 = prefs.getBoolean("v008Migrated", false)
         val rawAlpha = prefs.getFloat("cardAlpha", d.cardAlpha)
         val rawBlur = prefs.getFloat("cardBlur", d.cardBlur)
@@ -143,6 +158,7 @@ object Settings {
             bgWallpaperDim = prefs.getFloat("bgWallpaperDim", d.bgWallpaperDim),
             bgWallpaperBlur = prefs.getInt("bgWallpaperBlur", d.bgWallpaperBlur),
             bgWallpaperAlpha = prefs.getFloat("bgWallpaperAlpha", d.bgWallpaperAlpha),
+            bgWallpaperSat = prefs.getFloat("bgWallpaperSat", d.bgWallpaperSat),
             showFps = prefs.getBoolean("showFps", d.showFps),
             pureColorMode = prefs.getBoolean("pureColorMode", d.pureColorMode),
             cardAlpha = storedAlpha.coerceIn(0.15f, 1f),
@@ -156,10 +172,12 @@ object Settings {
             termCustomBg = prefs.getInt("termCustomBg", d.termCustomBg),
             termCustomFg = prefs.getInt("termCustomFg", d.termCustomFg),
             termCustomCursor = prefs.getInt("termCustomCursor", d.termCustomCursor),
+            termFontPath = prefs.getString("termFontPath", d.termFontPath) ?: d.termFontPath,
             keepScreenOn = prefs.getBoolean("keepScreenOn", d.keepScreenOn),
             longPressCopy = prefs.getBoolean("longPressCopy", d.longPressCopy),
             showStatusInfo = prefs.getBoolean("showStatusInfo", d.showStatusInfo),
             detailLog = prefs.getBoolean("detailLog", d.detailLog),
+            logRetention = prefs.getInt("logRetention", d.logRetention),
             keybarRows = storedKeybar ?: d.keybarRows,
             keybarHidden = prefs.getBoolean("keybarHidden", d.keybarHidden),
             keyStroke = prefs.getBoolean("keyStroke", d.keyStroke),
@@ -194,6 +212,7 @@ object Settings {
                 .putString("bgStops", next.bgStops).putInt("bgGradDir", next.bgGradDir)
                 .putString("bgWallpaper", next.bgWallpaper).putFloat("bgWallpaperDim", next.bgWallpaperDim)
                 .putInt("bgWallpaperBlur", next.bgWallpaperBlur).putFloat("bgWallpaperAlpha", next.bgWallpaperAlpha)
+                .putFloat("bgWallpaperSat", next.bgWallpaperSat)
                 .putBoolean("showFps", next.showFps)
                 .putBoolean("pureColorMode", next.pureColorMode)
                 .putFloat("cardAlpha", next.cardAlpha).putFloat("cardBlur", next.cardBlur)
@@ -201,8 +220,10 @@ object Settings {
                 .putFloat("termFontSize", next.termFontSize).putInt("termCursor", next.termCursor).putInt("termScrollback", next.termScrollback)
                 .putString("termPalette", next.termPalette).putInt("termCustomBg", next.termCustomBg)
                 .putInt("termCustomFg", next.termCustomFg).putInt("termCustomCursor", next.termCustomCursor)
+                .putString("termFontPath", next.termFontPath)
                 .putBoolean("keepScreenOn", next.keepScreenOn).putBoolean("longPressCopy", next.longPressCopy)
                 .putBoolean("showStatusInfo", next.showStatusInfo).putBoolean("detailLog", next.detailLog)
+                .putInt("logRetention", next.logRetention)
                 .putString("keybarRows", next.keybarRows).putBoolean("keybarHidden", next.keybarHidden)
                 .putBoolean("keyStroke", next.keyStroke).putBoolean("keybarAccent", next.keybarAccent)
                 .putBoolean("useMirror", next.useMirror)

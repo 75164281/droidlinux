@@ -49,8 +49,14 @@ object RootfsInstaller {
         try {
             progress("下载中", 0, if (part.exists() && part.length() > 0) "发现未完成下载，断点续传…" else "正在连接…")
             Logs.i("安装", "开始下载 ${d.name} ${d.version}: $url")
+            var lastDlLog = 0L
             downloadWithResume(url, part) { pct, got, total, detail ->
                 progress("下载中", pct, detail.ifBlank { fmt(got) + " / " + fmt(total) })
+                val now = System.currentTimeMillis()
+                if (now - lastDlLog > 1500L) {
+                    lastDlLog = now
+                    Logs.d("下载", "${d.name} 进度 $pct%  ${fmt(got)} / ${fmt(total)}  ${detail}")
+                }
             }
             // 自动校验：计算 SHA-256 并检查压缩包可读性（完整性校验）
             if (Settings.state.autoVerify) {
@@ -437,7 +443,7 @@ object RootfsInstaller {
             // 不设固定读取超时：慢速下载不被切断（断线由异常触发自动重连）
             c.readTimeout = 0
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "DroidLinux/0.2.2 (Android)")
+            c.setRequestProperty("User-Agent", "DroidLinux/0.3.0 (Android)")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (rangeStart > 0) c.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = c.responseCode
