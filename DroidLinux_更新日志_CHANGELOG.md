@@ -10,6 +10,53 @@
 
 ## 简体中文
 
+### DroidLinux 0.3.4 更新内容（7 条）
+
+#### 第 1 条 · 简化开屏动画与 Logo 重播
+
+- 启动第一屏只显示图标底色的圆角矩形方框，取消放大铺满全屏的效果。
+- 随后白色终端符号以更快、非线性、流畅且带弹性的动画完成一遍。
+- 动画播放期间同时预热加载容器信息。
+- 点击左上角 Droid Linux 图标徽标、点击关于页的 Droid Linux 图标/版本位置，以及进入并加载关于页时，都会完整播放这套动画。
+
+#### 第 2 条 · 完善英语本地化与英文排版
+
+- 全面排查英文模式下未翻译、中英混杂和生硬直译的地方，统一使用美式英语。
+- 终端日志输出也要翻译本地化，包括日志中的数字、单位等表达。
+- 完成莫奈取色页面、各类小标题和说明描述的翻译。
+- 修复切换到英文后部分选项文字不居中，以及「软件」页分类标题未对齐的问题。
+- 完善下载页各发行版介绍翻译，并补充更完整的介绍内容。
+- 兼顾后续多语言翻译质量。
+
+#### 第 3 条 · 重做容器放大进入过渡动画
+
+- 优化容器放大进入过渡动画（总时长 500ms）。
+
+#### 第 4 条 · 修复并重新校准键盘布局
+
+- 纠正上下颠倒的回车 L 键。
+- 键盘切换按钮移到最右边。
+- 修正斜杠键位置。
+- 方向键倒 T 布局整体再向左贴近一些。
+- 按标准键盘比例重新调整 QWER/ASDF/ZXCV 三行字母键间距。
+- 符号键盘的符号名称翻译成英文，并在后续其他语言中同步做按键文案本地化。
+
+#### 第 5 条 · 终端与键盘自定义 + 选区复制粘贴
+
+- 功能栏及其他各类可点击按键均可自定义，不限于标准键盘已有键位。
+- 任意字母、数字、符号都可自定义，电脑键盘上有的按键和标准键盘没有的自定义按键或输入都支持。
+- 新增并强化终端选区复制粘贴，优化旧版操作手感。
+- 不调用安卓系统默认选区样式，改为自研的终端风格操作菜单。
+
+#### 第 6 条 · 修复「设置 → 备份与恢复」打开卡顿
+
+- 排查卡顿原因；如果是在加载数据，则改为页面打开完成后再异步加载。
+
+#### 第 7 条 · 统一所有弹窗样式与动画
+
+- 统一全局弹窗的视觉样式和出现/消失动画规范。
+- 包括但不限于：主页面终端右上角三点菜单、下载系统的下载设置编辑弹窗、镜像站弹窗、终端与键盘的按键编辑弹窗、外观中的自定义颜色弹窗。
+
 ### DroidLinux 0.3.3 更新内容（7 条）
 
 #### 第 1 条 · 开屏动画触发与首屏闪烁修复
@@ -978,6 +1025,53 @@
 ---
 
 ## English
+
+### DroidLinux 0.3.4 Update Notes (7 items)
+
+#### Item 1 · Simplified splash animation and logo replay
+
+- On the first launch screen, show only a rounded-rectangle box in the icon's background color, removing the effect of zooming to fill the screen.
+- Then the white terminal symbol plays through once with a faster, non-linear, smooth and elastic animation.
+- Container info is preloaded in the background while the animation plays.
+- The full animation also plays when tapping the Droid Linux icon badge at the top-left, tapping the Droid Linux icon/version area on the About page, and when entering and loading the About page.
+
+#### Item 2 · Complete English localization and English typography
+
+- Thoroughly check the English mode for untranslated text, mixed Chinese-English and awkward literal translations, and use American English consistently.
+- Terminal log output is localized too, including numbers, units and similar expressions in logs.
+- Finish translating the Monet color picker page, section headings and descriptions.
+- Fix option text not being centered after switching to English, and misaligned category headings on the "Apps" page.
+- Improve the translations of distro descriptions on the download page and add fuller descriptions.
+- Keep future multilingual translation quality in mind.
+
+#### Item 3 · Rework the container zoom-enter transition animation
+
+- Optimize the container zoom-enter transition animation (total duration 500 ms).
+
+#### Item 4 · Fix and recalibrate the keyboard layout
+
+- Fix the upside-down L-shaped Enter key.
+- Move the keyboard switch button to the far right.
+- Correct the slash key position.
+- Move the inverted-T arrow key cluster a bit further left.
+- Re-adjust the spacing of the QWER/ASDF/ZXCV letter rows to standard keyboard proportions.
+- Translate symbol keyboard symbol names into English, and localize key labels for other languages going forward.
+
+#### Item 5 · Terminal and keyboard customization + selection copy/paste
+
+- The function bar and other tappable keys are all customizable, not limited to the standard keyboard's existing keys.
+- Any letter, digit or symbol can be customized; keys found on a computer keyboard as well as custom keys or input not on the standard keyboard are supported.
+- Add and strengthen terminal selection copy/paste, improving the old interaction feel.
+- Do not use Android's default selection style; use a self-designed terminal-style action menu instead.
+
+#### Item 6 · Fix "Settings → Backup & Restore" opening lag
+
+- Investigate the cause of the lag; if it is data loading, switch to loading asynchronously after the page has opened.
+
+#### Item 7 · Unify all dialog styles and animations
+
+- Unify the visual style and appear/disappear animation spec for dialogs across the app.
+- Including but not limited to: the three-dot menu at the top-right of the terminal on the home screen, download settings edit dialogs, mirror site dialogs, terminal/keyboard key edit dialogs, and the custom color dialog in Appearance.
 
 ### DroidLinux 0.3.3 Update Notes (7 items)
 
