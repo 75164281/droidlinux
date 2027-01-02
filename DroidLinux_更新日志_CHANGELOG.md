@@ -10,6 +10,60 @@
 
 ## 简体中文
 
+### DroidLinux 0.3.3 更新内容（7 条）
+
+#### 第 1 条 · 开屏动画触发与首屏闪烁修复
+
+- 刚进入 App 时先只显示背景，页面保持空白，不能先闪出已有容器列表再重播浮入动画。
+- 等开屏大 Logo 完成动画并缩小飞到左上角落位后，再执行标题、介绍、容器列表依次浮入的整页浮动动画。
+- 开屏中央大 Logo 必须播放完整的图标倒下动画。
+
+#### 第 2 条 · 开屏大 Logo 动画细化
+
+- 背景色最开始是一个小圆点，先向上弹一下，然后流出并铺开。
+- 中央浮现白色倒三角形和白色横杠。
+- 随后缓慢渐变染色为蓝绿色。
+- 整体在放大展示后，一边缩小回原尺寸，一边向左（逆时针）旋转 90°，使用非线性缓动。
+- 绿色条纹随之倒下，落地带一点反弹后稳定。
+- 整体动效要求非线性、顺滑且有弹性，之后再缩小飞到左上角徽标位置。
+
+#### 第 3 条 · 容器「放大进入」重做
+
+- 重做的是「放大进入」模式，不是全屏淡入淡出。
+- 打开时使用匀速线性放大动画，一边放大到全屏，一边让卡片信息慢慢淡出、终端背景慢慢淡入。
+- 卡片边缘描边线的加深加重也同步渐变。
+- 所有变化必须同步、丝滑连贯；出现任何卡顿或错误刷新都视为不对。
+- 退出时同样使用匀速线性动画：终端内容与背景慢慢淡出，卡片信息慢慢淡入，同时缩放回卡片形态，描边渐变恢复。
+
+#### 第 4 条 · 停止容器卡片内确认样式
+
+- 确认卡片的长宽与原容器卡片保持一致，用淡入淡出切换。
+- 左侧停止图标外框与卡片左侧发行版图标外框大小一致。
+- 按钮文字「确认停止」改为「停止」。
+- 左侧图标保留红色；右侧停止按钮不用红色，改用强调色或加强饱和度的强调色。
+- 取消或确认后淡入淡出切回原卡片信息。
+
+#### 第 5 条 · 横屏工具栏 / 键盘比例与键盘布局
+
+- 横屏模式下的工具栏 / 键盘栏长宽比例改为与竖屏统一。
+- 方向键改成倒梯形布局：上键居中在上，左、下、右键排在下方。
+- 回车键延伸出一块，做成 L 形。
+- 旁边的斜杠键可调整到右侧配合布局。
+
+#### 第 6 条 · 全部系统改为官方源，清理无官方 rootfs 的系统
+
+- 无论 Deepin 还是其他系统，优先且只使用官方 rootfs / 官方镜像源；官方源没有的系统一律从下载页移除。
+- 镜像站只对确实配置了对应镜像的系统生效，其余直连官方源，不再让所有 LXC 系统默认共用同一个不完整镜像。
+- Deepin 改用官方 `deepin-community/deepin-rootfs` 的 ARM64 包，版本显示官方版本（如 v1.7.0），不再显示 proot-distro。
+- 已核对官方来源，保留：Alpine、Ubuntu、Fedora、Debian（官方 cloud generic arm64 tar.xz）、openSUSE（官方 aarch64 rootfs）、Arch Linux ARM、Void、Manjaro ARM、Deepin、Rocky Linux（官方 Container Base）、CentOS Stream（官方 Container Base）、Oracle Linux（官方 arm64 rootfs）、AlmaLinux（官方提供 LXC/Incus 镜像）、ALT Linux（官方 rootfs-systemd）、Gentoo（官方 stage3 arm64）、openEuler（官方 docker rootfs）、Kali（官方 NetHunter minimal arm64 rootfs）、OpenWrt（官方 armsr armv8 rootfs）。
+- 排除：Devuan（官方只有 ISO/live 和板卡镜像，无官方 rootfs tar）、Arch Linux（官方仅支持 x86_64，ARM64 已有 Arch Linux ARM，移除重复项）、BusyBox（官方不提供 rootfs）。
+- 保留系统的下载解析全部改到官方索引 / 官方地址；LXC 仅保留官方明确提供或背书的镜像来源，不再用第三方索引补缺；不再保留「暂无可用」。
+
+#### 第 7 条 · 下载系统列表浮入动画范围修复
+
+- 组件浮入动画只作用于列表最前面几个条目。
+- 后面的条目自动正常加载并保持完全不透明，不再出现越往下滑越淡的问题。
+
 ### DroidLinux 0.3.2 更新内容（7 条）
 
 #### 第 1 条 · 动画设置（设置 → 外观）
@@ -924,6 +978,60 @@
 ---
 
 ## English
+
+### DroidLinux 0.3.3 Update Notes (7 items)
+
+#### Item 1 · Splash trigger and first-screen flash fix
+
+- Right after entering the app, show only the background with the page kept blank — no flashing the existing container list first and then replaying the float-in animation.
+- Wait until the large splash logo finishes its animation, shrinks and flies to the top-left corner to settle, and only then run the whole-page float-in animation where the title, intro and container list appear one after another.
+- The large logo in the center of the splash must play the complete icon fall animation.
+
+#### Item 2 · Splash logo animation refinement
+
+- The background color starts as a small dot, bounces upward once, then flows out and spreads.
+- A white inverted triangle and a white horizontal bar emerge in the center.
+- Then it slowly gradient-dyes into blue-green.
+- After being shown enlarged, it shrinks back to its original size while rotating 90° to the left (counter-clockwise), using non-linear easing.
+- The green stripe falls with it, bounces slightly on landing and settles.
+- The whole motion must be non-linear, smooth and elastic, after which it shrinks and flies to the top-left badge position.
+
+#### Item 3 · Container "zoom enter" rework
+
+- What is reworked is the "zoom enter" mode, not fullscreen fade in/out.
+- On opening, use a constant-speed linear zoom animation: while zooming to fullscreen, the card info slowly fades out and the terminal background slowly fades in.
+- The darkening/thickening of the card edge outline transitions in sync as well.
+- All changes must be synchronized, silky and continuous; any stutter or wrong refresh counts as incorrect.
+- On exit, also use a constant-speed linear animation: the terminal content and background slowly fade out, the card info slowly fades in, while scaling back to the card shape and restoring the outline gradient.
+
+#### Item 4 · Stop-container in-card confirmation style
+
+- The confirmation card keeps the same width and height as the original container card, switching with a cross-fade.
+- The outer frame of the stop icon on the left matches the size of the distro icon frame on the card's left.
+- Change the button label from "Confirm stop" to "Stop".
+- The left icon stays red; the right stop button is not red, and instead uses the accent color or a more saturated accent color.
+- After cancelling or confirming, cross-fade back to the original card info.
+
+#### Item 5 · Landscape toolbar/keyboard ratio and keyboard layout
+
+- In landscape, the toolbar/keyboard bar aspect ratio is unified with portrait.
+- Change the arrow keys to an inverted-trapezoid layout: the up key centered above, with left, down and right keys in a row below.
+- Extend the Enter key with an extra block to form an L shape.
+- The adjacent slash key may be moved to the right to fit the layout.
+
+#### Item 6 · Switch all systems to official sources; remove systems without official rootfs
+
+- Whether Deepin or any other system, prefer and use only official rootfs / official mirror sources; any system without an official source is removed from the download page.
+- Mirror sites apply only to systems that actually have a matching mirror configured; the rest connect directly to official sources, and all LXC systems no longer share one incomplete mirror by default.
+- Deepin switches to the official `deepin-community/deepin-rootfs` ARM64 package, showing the official version (e.g. v1.7.0) instead of proot-distro.
+- Verified official sources, kept: Alpine, Ubuntu, Fedora, Debian (official cloud generic arm64 tar.xz), openSUSE (official aarch64 rootfs), Arch Linux ARM, Void, Manjaro ARM, Deepin, Rocky Linux (official Container Base), CentOS Stream (official Container Base), Oracle Linux (official arm64 rootfs), AlmaLinux (official LXC/Incus images provided), ALT Linux (official rootfs-systemd), Gentoo (official stage3 arm64), openEuler (official docker rootfs), Kali (official NetHunter minimal arm64 rootfs), OpenWrt (official armsr armv8 rootfs).
+- Excluded: Devuan (official only has ISO/live and board images, no official rootfs tar), Arch Linux (official only supports x86_64; ARM64 already has Arch Linux ARM, remove the duplicate), BusyBox (no official rootfs provided).
+- Download resolution for kept systems all moves to official indexes / official addresses; LXC keeps only mirror sources officially provided or endorsed, no longer filling gaps with third-party indexes; no more "currently unavailable".
+
+#### Item 7 · Fix float-in animation scope in the download system list
+
+- The component float-in animation applies only to the first few items at the top of the list.
+- The items after that load normally and stay fully opaque, no longer fading more the further you scroll down.
 
 ### DroidLinux 0.3.2 Update Notes (7 items)
 
