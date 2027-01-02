@@ -2,10 +2,9 @@ package com.ymd.linux.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +26,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -78,7 +91,8 @@ fun DroidRoot() {
 
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * uiScale, fontMult)) {
         DroidTheme(colors) {
-            FrameRateTicker(Settings.state.showFps || Settings.state.showStatusInfo)
+            // 0.2.2：终端信息栏需要实时 FPS，帧率监测保持常开
+            FrameRateTicker(true)
 
             // 卡片渲染节流
             LaunchedEffect(settings.pureColorMode, settings.cardAlpha) {
@@ -181,6 +195,13 @@ fun DroidRoot() {
             val contentBottom = 6.dp
             val runningMap = sessions.associateBy { it.container.id }
 
+            // 0.2.2：终端卡片扩散转场状态
+            var zoomSession by remember { mutableStateOf<TerminalSession?>(null) }
+            var zoomOrigin by remember { mutableStateOf<Rect?>(null) }
+            var zoomRadiusPx by remember { mutableStateOf(0f) }
+            var rootWindowPos by remember { mutableStateOf(Offset.Zero) }
+            val zoomProgress = remember { Animatable(0f) }
+
             CompositionLocalProvider(LocalBackdrop provides bgBackdrop) {
                 Box(Modifier.fillMaxSize()) {
                     // 背景层
@@ -239,48 +260,109 @@ fun DroidRoot() {
                         }
                     }
 
-                    // 当前终端（全屏覆盖，带打开/关闭/切换动画）；返回只是进入后台，不结束会话
                     val cur = activeSession
-                    AnimatedContent(
-                        targetState = cur,
-                        transitionSpec = {
-                            // 0.2.0：容器卡片放大进入全屏终端；退出时反向缩回，非线性缓动且略放慢
-                            (fadeIn(tween(280, easing = Motion.EmphasizedDecelerate)) + androidx.compose.animation.scaleIn(
-                                initialScale = 0.84f, animationSpec = tween(440, easing = Motion.EmphasizedDecelerate)
-                            )) togetherWith
-                                (fadeOut(tween(240, easing = Motion.Emphasized)) + androidx.compose.animation.scaleOut(
-                                    targetScale = 0.84f, animationSpec = tween(360, easing = Motion.Emphasized)
-                                ))
-                        },
-                        label = "terminalOverlay",
-                        modifier = Modifier.fillMaxSize()
-                    ) { s ->
-                        if (s != null) {
-                            TerminalScreen(
-                                session = s,
-                                onClose = {
-                                    Logs.i("终端", "终端进入后台：${s.container.name}")
-                                    activeSession = null
-                                },
-                                onOpenSettings = {
-                                    activeSession = null
-                                    tabIndex = DockTab.SETTINGS.ordinal
-                                },
-                                onStop = { stopContainer(s.container) },
-                                onSwitchPrev = {
-                                    val list = orderedSessions()
-                                    val i = list.indexOf(s)
-                                    if (list.size > 1 && i >= 0) activeSession = list[(i - 1 + list.size) % list.size]
-                                },
-                                onSwitchNext = {
-                                    val list = orderedSessions()
-                                    val i = list.indexOf(s)
-                                    if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
+                    // 0.2.2：终端转场 —— 点击卡片后，卡片带圆角从原位置扩散到屏幕四边，无缝全屏显示终端；
+                    // 退出时反向缩回卡片。转场期间这一层拦截全部触摸，底层主界面按钮不会被误触。
+                    val exitEase = remember { CubicBezierEasing(0.32f, 0f, 0.67f, 0.15f) }
+                    LaunchedEffect(cur) {
+                        if (cur != null) {
+                            if (zoomSession == null) {
+                                val info = EnterZoom.take()
+                                zoomOrigin = info?.first
+                                zoomRadiusPx = info?.second ?: 0f
+                                zoomSession = cur
+                                zoomProgress.snapTo(0f)
+                                zoomProgress.animateTo(1f, tween(460, easing = Motion.EmphasizedDecelerate))
+                            } else {
+                                // 已在终端内切换会话（双指横滑 / 返回后台再打开）：直接切换内容，不重播放大
+                                zoomSession = cur
+                                if (zoomProgress.value < 0.999f) {
+                                        zoomProgress.animateTo(1f, tween(240, easing = Motion.EmphasizedDecelerate))
                                 }
-                            )
+                            }
+                        } else if (zoomSession != null) {
+                            zoomProgress.animateTo(0f, tween(340, easing = exitEase))
+                            zoomSession = null
                         }
                     }
-                    if (cur == null) {
+                    zoomSession?.let { zs ->
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .onGloballyPositioned { rootWindowPos = it.boundsInWindow().topLeft }
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) awaitPointerEvent(PointerEventPass.Initial)
+                                    }
+                                }
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .drawWithContent {
+                                        val p = zoomProgress.value.coerceIn(0f, 1f)
+                                        val w = size.width
+                                        val h = size.height
+                                        val base = zoomOrigin?.let { r ->
+                                            Rect(
+                                                left = (r.left - rootWindowPos.x).coerceIn(0f, w),
+                                                top = (r.top - rootWindowPos.y).coerceIn(0f, h),
+                                                right = (r.right - rootWindowPos.x).coerceIn(0f, w),
+                                                bottom = (r.bottom - rootWindowPos.y).coerceIn(0f, h)
+                                            )
+                                        } ?: Rect(w * 0.16f, h * 0.22f, w * 0.84f, h * 0.78f)
+                                        val rect = Rect(
+                                            base.left + (0f - base.left) * p,
+                                            base.top + (0f - base.top) * p,
+                                            base.right + (w - base.right) * p,
+                                            base.bottom + (h - base.bottom) * p
+                                        )
+                                        val corner = (zoomRadiusPx * (1f - p)).coerceAtLeast(0f)
+                                        val path = Path().apply {
+                                            addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
+                                        }
+                                        clipPath(path) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    }
+                            ) {
+                                Box(
+                                    Modifier.fillMaxSize().graphicsLayer {
+                                        val sp = 0.94f + 0.06f * zoomProgress.value.coerceIn(0f, 1f)
+                                        scaleX = sp
+                                        scaleY = sp
+                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    }
+                                ) {
+                                    key(zs) {
+                                        TerminalScreen(
+                                            session = zs,
+                                            onClose = {
+                                                Logs.i("终端", "终端进入后台：${zs.container.name}")
+                                                activeSession = null
+                                            },
+                                            onOpenSettings = {
+                                                activeSession = null
+                                                tabIndex = DockTab.SETTINGS.ordinal
+                                            },
+                                            onStop = { stopContainer(zs.container) },
+                                            onSwitchPrev = {
+                                                val list = orderedSessions()
+                                                val i = list.indexOf(zs)
+                                                if (list.size > 1 && i >= 0) activeSession = list[(i - 1 + list.size) % list.size]
+                                            },
+                                            onSwitchNext = {
+                                                val list = orderedSessions()
+                                                val i = list.indexOf(zs)
+                                                if (list.size > 1 && i >= 0) activeSession = list[(i + 1) % list.size]
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (cur == null && zoomSession == null) {
                         // Dock：0.2.0 仅手机横屏使用左侧液态玻璃导航栏（无拖动滑块，仅选中）；其余全部底部导航
                         if (isPhoneLandscape) {
                             Box(

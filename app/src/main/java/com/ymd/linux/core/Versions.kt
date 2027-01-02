@@ -21,7 +21,7 @@ object Versions {
 
     private val hrefRe = Regex("href=\"([^\"]+)\"")
     private const val LXC_DEFAULT = "https://sgp1mirror01.do.images.linuxcontainers.org"
-    private const val UA = "DroidLinux/0.2.1 (Android)"
+    private const val UA = "DroidLinux/0.2.2 (Android)"
 
     @Volatile private var lxcIndexCache: String? = null
     @Volatile private var lxcIndexTime: Long = 0L

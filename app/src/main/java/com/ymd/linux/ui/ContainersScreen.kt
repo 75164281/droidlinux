@@ -36,6 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,9 +220,20 @@ private fun ContainerCard(
             delay(1000)
         }
     }
+    // 0.2.2：记录卡片在窗口中的位置和圆角，进入终端时作为「边缘扩散到全屏」动画的起点
+    val density = LocalDensity.current
+    var cardRect by remember { mutableStateOf<Rect?>(null) }
     DCard(
-        modifier = Modifier.fillMaxWidth().animateContentSize(Motion.spatial()),
-        onClick = onOpen,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { cardRect = it.boundsInWindow() }
+            .animateContentSize(Motion.spatial()),
+        onClick = {
+            cardRect?.let { r ->
+                EnterZoom.remember(r, with(density) { 24.dp.toPx() })
+            }
+            onOpen()
+        },
         contentPadding = PaddingValues(start = 14.dp, top = if (running) 14.dp else 12.dp, bottom = if (running) 14.dp else 12.dp, end = 4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
