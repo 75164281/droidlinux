@@ -268,7 +268,7 @@ fun DistrosScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 DText("本地导入 rootfs", size = 15.sp, weight = FontWeight.Bold)
-                                DText("从手机选择 .tar / .tar.xz / .tar.gz 文件", size = 12.sp, color = colors.textDim)
+                                DText("支持 .tar / .tar.xz / .tar.gz；自动识别 OCI 镜像与 proot-distro 顶层目录", size = 12.sp, color = colors.textDim)
                             }
                         }
                     }
@@ -745,6 +745,7 @@ private fun LocalImportDialog(
     DDialog(onDismiss = onDismiss, title = "本地导入 rootfs") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DText(initialName, size = 12.sp, color = colors.textDim, maxLines = 1)
+            DText("导入时会自动识别：标准 rootfs / OCI 容器镜像（Fedora 等）/ 单顶层目录（Deepin 等 proot-distro），并自动适配 /bin、/bin/sh、/bin/bash 等路径。", size = 11.sp, color = colors.textDim)
             DTextField(name, { name = it }, placeholder = "名称（例如 My Linux）")
             DTextField(version, { version = it }, placeholder = "版本号（可留空）")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -10,6 +10,10 @@
 
 ## 简体中文
 
+### DroidLinux 0.1.2 更新内容
+
+- 修复 Fedora 等容器无法启动的问题，并自动识别容器 rootfs 自动修复。
+
 ### DroidLinux 0.1.1 更新内容
 
 - 修复所有容器系统无法启动、报错 139（SIGSEGV）的问题。
@@ -657,6 +661,10 @@
 ---
 
 ## English
+
+### DroidLinux 0.1.2 Update Notes
+
+- Fix containers such as Fedora failing to start, and automatically detect the container rootfs and repair it.
 
 ### DroidLinux 0.1.1 Update Notes
 

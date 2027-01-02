@@ -6,6 +6,7 @@ import android.system.Os
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.tukaani.xz.XZInputStream
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -144,7 +145,7 @@ object RootfsInstaller {
         }
     }
 
-    /** 解压 archive 到 rootfs，处理 OCI 外层包并执行 postSetup */
+    /** 解压 archive 到 rootfs：自动识别 OCI 镜像 / 带单一外层目录的 proot-distro 包 / 标准 rootfs */
     private fun extractAndSetup(
         archive: File,
         rootfs: File,
@@ -153,25 +154,23 @@ object RootfsInstaller {
         version: String,
         progress: (String, Int, String) -> Unit
     ) {
-        if (archive.name.contains(".oci.tar")) {
-            // Fedora 容器镜像：先解外层，再找内层 rootfs 层
-            progress("解压中", -1, "正在展开容器镜像…")
+        val info = detectArchive(archive)
+        Logs.i("安装", "rootfs 识别（$label）：${info.detail}")
+        progress("识别中", -1, info.detail)
+        if (info.kind == "oci") {
+            // OCI 容器镜像（Fedora 等）：外层是 blobs/index.json/oci-layout 的遍历布局，
+            // 真正的 rootfs 在 blobs/sha256 下的镜像层 tar 里。不能只凭下载缓存文件名判断——
+            // 下载缓存文件名会变成 fedora.tar.xz，丢失 .oci.tar 标记（0.1.2 修复 Fedora 的根因）。
+            progress("解压中", -1, "正在展开 OCI 容器镜像…")
             tmpOci.deleteRecursively()
             tmpOci.mkdirs()
             extractAuto(archive, tmpOci) {}
-            val layer = findLargestFile(tmpOci)
-                ?: throw IOException("OCI 镜像里没有找到 rootfs 层")
-            progress("解压中", -1, "正在解压 rootfs 层…")
-            var last = 0
-            extractAuto(layer, rootfs) { n ->
-                if (n - last >= 200) {
-                    last = n
-                    progress("解压中", -1, "已解压 $n 个文件")
-                }
-            }
+            extractOciDir(tmpOci, rootfs, progress)
         } else {
             progress("解压中", -1, "正在解压 rootfs…")
             var last = 0
+            val hint = info.wrapper
+            if (hint != null) progress("解压中", -1, "检测到顶层目录 $hint/，解压后自动展开…")
             extractAuto(archive, rootfs) { n ->
                 if (n - last >= 200) {
                     last = n
@@ -179,10 +178,231 @@ object RootfsInstaller {
                 }
             }
         }
+        // 0.1.2：统一做 rootfs 布局识别/适配（如 Deepin 的 deepin-aarch64/ 外层目录）
+        normalizeRootfs(rootfs)?.let { wrapper ->
+            Logs.i("安装", "检测到外层目录 $wrapper/，已自动展开为 rootfs 根目录")
+            progress("适配", 99, "已展开外层目录 $wrapper/")
+        }
         progress("初始化", 99, "写入基础配置…")
         postSetup(rootfs)
         progress("完成", 100, "安装完成")
         Logs.i("安装", "$label $version 安装完成")
+    }
+
+    data class ArchiveInfo(val kind: String, val detail: String, val wrapper: String? = null)
+
+    /** 自动识别压缩包类型：OCI 容器镜像 / 带单一顶层目录（proot-distro）/ 标准 rootfs */
+    fun detectArchive(archive: File, hintName: String? = null): ArchiveInfo {
+        val name = (hintName ?: archive.name).lowercase()
+        if (name.contains(".oci.") || archive.name.lowercase().contains(".oci.")) {
+            return ArchiveInfo("oci", "检测到 OCI 容器镜像（Fedora 等），将自动解析镜像层")
+        }
+        val names = peekTarEntries(archive, 30)
+        if (names.any { it == "index.json" || it == "oci-layout" || it.startsWith("blobs/") }) {
+            return ArchiveInfo("oci", "检测到 OCI 容器镜像（Fedora 等），将自动解析镜像层")
+        }
+        val standardTop = setOf(
+            "bin", "usr", "etc", "lib", "lib64", "var", "dev", "proc", "sys", "root",
+            "home", "tmp", "opt", "srv", "run", "boot", "mnt", "media", "sbin", "nix", "overlay"
+        )
+        val firsts = names.mapNotNull { n ->
+            val top = n.substringBefore('/')
+            if (n.contains('/') && top.isNotEmpty()) top else null
+        }.distinct()
+        if (firsts.size == 1 && firsts[0] !in standardTop) {
+            val w = firsts[0]
+            return ArchiveInfo("wrapped", "检测到单一顶层目录（$w/，proot-distro 风格），将自动展开", w)
+        }
+        return ArchiveInfo("rootfs", "检测到标准 Linux rootfs 压缩包")
+    }
+
+    /** 只读 tar 前若干条目录项（不把整个大包读完；遇到 OCI 标记立即返回） */
+    private fun peekTarEntries(archive: File, limit: Int): List<String> {
+        val out = ArrayList<String>()
+        try {
+            TarArchiveInputStream(openAutoStream(archive)).use { tar ->
+                var e = tar.nextEntry
+                while (e != null && out.size < limit) {
+                    val rel = normalize(e.name)
+                    if (rel.isNotEmpty()) {
+                        out.add(rel)
+                        if (rel == "index.json" || rel == "oci-layout" || rel.startsWith("blobs/")) return out
+                    }
+                    e = tar.nextEntry
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun openAutoStream(archive: File): InputStream {
+        var raw: InputStream = BufferedInputStream(FileInputStream(archive), 1 shl 16)
+        raw.mark(8)
+        val head = ByteArray(6)
+        val n = raw.read(head)
+        raw.reset()
+        return when {
+            n >= 6 && head[0] == 0xFD.toByte() && head[1] == 0x37.toByte() && head[2] == 0x7A.toByte() -> XZInputStream(raw)
+            n >= 2 && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte() -> GzipCompressorInputStream(raw)
+            else -> raw
+        }
+    }
+
+    private fun isOciLayout(dir: File): Boolean =
+        File(dir, "index.json").isFile && (File(dir, "blobs").isDirectory || File(dir, "oci-layout").isFile)
+
+    private fun ociBlob(ociDir: File, digest: String): File? {
+        if (digest.startsWith("sha256:")) return File(ociDir, "blobs/sha256/" + digest.removePrefix("sha256:"))
+        return null
+    }
+
+    /** 从已展开的 OCI 目录解析 index.json -> manifest -> layers，按顺序解压每一层到 rootfs */
+    private fun extractOciDir(ociDir: File, rootfs: File, progress: (String, Int, String) -> Unit): Int {
+        val layers = ArrayList<File>()
+        try {
+            val index = JSONObject(File(ociDir, "index.json").readText())
+            val manifests = index.optJSONArray("manifests")
+            if (manifests != null) {
+                for (i in 0 until manifests.length()) {
+                    val md = manifests.optJSONObject(i)?.optString("digest").orEmpty()
+                    val mf = ociBlob(ociDir, md) ?: continue
+                    if (!mf.isFile) continue
+                    val m = JSONObject(mf.readText())
+                    val la = m.optJSONArray("layers")
+                    if (la != null) {
+                        for (j in 0 until la.length()) {
+                            val ld = la.optJSONObject(j)?.optString("digest").orEmpty()
+                            ociBlob(ociDir, ld)?.takeIf { it.isFile }?.let { layers.add(it) }
+                        }
+                    }
+                    if (layers.isNotEmpty()) break
+                }
+            }
+        } catch (e: Exception) {
+            Logs.w("安装", "OCI 清单解析失败：${e.message}")
+        }
+        if (layers.isEmpty()) {
+            findLargestFile(ociDir)?.let { layers.add(it) }
+            if (layers.isNotEmpty()) Logs.w("安装", "OCI 清单解析为空，回退为解压最大层文件")
+        }
+        if (layers.isEmpty()) throw IOException("OCI 镜像里没有找到 rootfs 层")
+        progress("解压中", -1, "检测到 OCI 容器镜像（${layers.size} 层），正在解压 rootfs 层…")
+        var idx = 0
+        for (layer in layers) {
+            idx++
+            var last = 0
+            extractAuto(layer, rootfs) { n ->
+                if (n - last >= 200) {
+                    last = n
+                    progress("解压中", -1, "OCI 层 $idx/${layers.size}：已解压 $n 个文件")
+                }
+            }
+        }
+        return layers.size
+    }
+
+    /**
+     * 0.1.2：rootfs 目录结构适配器。
+     * 有些 rootfs（如 proot-distro 的 Deepin 包）解压后所有文件都在单一顶层目录
+     * rootfs/deepin-aarch64/ 里；这里识别并把它展开到 rootfs 根目录。
+     * 返回被展开的外层目录名，未做修改返回 null。
+     */
+    fun normalizeRootfs(rootfs: File): String? {
+        if (!rootfs.isDirectory) return null
+        if (looksLikeRootfs(rootfs)) return null
+        val candidates = rootfs.listFiles()?.filter { f ->
+            f.isDirectory && !isSymlink(f) && looksLikeRootfs(f)
+        } ?: emptyList()
+        if (candidates.size != 1) return null
+        val src = candidates[0]
+        val name = src.name
+        mergeMove(src, rootfs)
+        if (src.exists()) runCatching { src.deleteRecursively() }
+        return name
+    }
+
+    private fun looksLikeRootfs(dir: File): Boolean {
+        if (!dir.isDirectory) return false
+        return File(dir, "usr/bin").isDirectory ||
+            File(dir, "usr").isDirectory ||
+            File(dir, "bin").isDirectory ||
+            (File(dir, "etc").isDirectory && (File(dir, "usr").isDirectory || File(dir, "bin").isDirectory))
+    }
+
+    private fun isSymlink(f: File): Boolean = try {
+        java.nio.file.Files.isSymbolicLink(f.toPath())
+    } catch (_: Exception) {
+        false
+    }
+
+    /** 将 srcDir 内容合并移动到 dstDir（同一文件系统优先 rename，保留软链接） */
+    private fun mergeMove(srcDir: File, dstDir: File) {
+        val children = srcDir.listFiles() ?: return
+        for (child in children) {
+            val target = File(dstDir, child.name)
+            val targetExists = target.exists() || isSymlink(target)
+            if (!targetExists) {
+                if (!child.renameTo(target)) {
+                    copyNode(child, target)
+                    removePath(child)
+                }
+            } else if (child.isDirectory && !isSymlink(child) && target.isDirectory && !isSymlink(target)) {
+                mergeMove(child, target)
+                runCatching { child.delete() }
+            } else {
+                removePath(target)
+                if (!child.renameTo(target)) {
+                    copyNode(child, target)
+                    removePath(child)
+                }
+            }
+        }
+    }
+
+    private fun copyNode(src: File, dst: File) {
+        if (isSymlink(src)) {
+            dst.parentFile?.mkdirs()
+            val link = java.nio.file.Files.readSymbolicLink(src.toPath()).toString()
+            Os.symlink(link, dst.absolutePath)
+            return
+        }
+        if (src.isDirectory) {
+            dst.mkdirs()
+            src.listFiles()?.forEach { copyNode(it, File(dst, it.name)) }
+        } else {
+            dst.parentFile?.mkdirs()
+            src.inputStream().use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
+        }
+    }
+
+    /**
+     * 0.1.2：已有容器启动前自动修复（无需用户重新下载）。
+     *  - 识别 rootfs 根目录残留的 OCI 结构（旧版 Fedora 下载被直接当 rootfs 解压）：从 blobs 层文件还原；
+     *  - 识别 proot-distro 单一外层目录（旧版 Deepin）：展开到根目录；
+     *  - 修复 merged-usr 的 /bin、/sbin 软链接并补写基础配置。
+     * 返回修复说明，未修改返回 null。
+     */
+    fun repairOnLaunch(rootfs: File): String? {
+        if (!rootfs.isDirectory) return null
+        val notes = ArrayList<String>()
+        if (isOciLayout(rootfs)) {
+            Logs.i("安装", "检测到 OCI 容器镜像目录，开始从镜像层修复 rootfs…")
+            val n = extractOciDir(rootfs, rootfs) { _, _, msg -> Logs.i("安装", "修复 OCI：$msg") }
+            removePath(File(rootfs, "blobs"))
+            File(rootfs, "index.json").delete()
+            File(rootfs, "oci-layout").delete()
+            notes.add("检测到 OCI 容器镜像残留，已解出 $n 层 rootfs")
+        }
+        normalizeRootfs(rootfs)?.let { w ->
+            notes.add("检测到外层目录 $w/，已展开为 rootfs 根目录")
+        }
+        if (ensureMergedUsr(rootfs)) notes.add("补齐 merged-usr 的 /bin、/sbin 软链接")
+        if (notes.isNotEmpty()) {
+            postSetup(rootfs)
+            Logs.i("安装", "容器启动前自动适配：${notes.joinToString("；")}")
+        }
+        return if (notes.isEmpty()) null else notes.joinToString("；")
     }
 
     /** 在 OCI 解出来的目录里找最大的普通文件（也就是 rootfs 的 tar 层） */
@@ -217,7 +437,7 @@ object RootfsInstaller {
             // 不设固定读取超时：慢速下载不被切断（断线由异常触发自动重连）
             c.readTimeout = 0
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "DroidLinux/0.1.1 (Android)")
+            c.setRequestProperty("User-Agent", "DroidLinux/0.1.2 (Android)")
             c.setRequestProperty("Accept-Encoding", "identity")
             if (rangeStart > 0) c.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = c.responseCode
@@ -316,17 +536,7 @@ object RootfsInstaller {
 
     /** 按文件头魔数自动判断是 xz / gzip 还是纯 tar，再解压 */
     private fun extractAuto(archive: File, dest: File, onCount: (Int) -> Unit) {
-        var raw: InputStream = BufferedInputStream(FileInputStream(archive), 1 shl 16)
-        raw.mark(8)
-        val head = ByteArray(6)
-        val n = raw.read(head)
-        raw.reset()
-        raw = when {
-            n >= 6 && head[0] == 0xFD.toByte() && head[1] == 0x37.toByte() && head[2] == 0x7A.toByte() -> XZInputStream(raw)
-            n >= 2 && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte() -> GzipCompressorInputStream(raw)
-            else -> raw
-        }
-        extractTar(raw, dest, onCount)
+        extractTar(openAutoStream(archive), dest, onCount)
     }
 
     private fun extractTar(rawIn: InputStream, dest: File, onCount: (Int) -> Unit) {
@@ -337,6 +547,29 @@ object RootfsInstaller {
             while (e != null) {
                 val rel = normalize(e.name)
                 if (rel.isNotEmpty()) {
+                    val base = rel.substringAfterLast('/')
+                    val parentRel = if (rel.contains('/')) rel.substringBeforeLast('/') else ""
+                    // OCI 镜像层 whiteout 标记：.wh..wh..opq 清空 opaque 目录，.wh.<name> 删除下层文件
+                    if (base == ".wh..wh..opq") {
+                        try {
+                            File(dest, parentRel).listFiles()?.forEach { removePath(it) }
+                        } catch (_: Exception) {
+                        }
+                        count++
+                        onCount(count)
+                        e = tar.nextEntry
+                        continue
+                    } else if (base.startsWith(".wh.")) {
+                        try {
+                            val target = if (parentRel.isEmpty()) base.removePrefix(".wh.") else "$parentRel/${base.removePrefix(".wh.")}"
+                            removePath(File(dest, target))
+                        } catch (_: Exception) {
+                        }
+                        count++
+                        onCount(count)
+                        e = tar.nextEntry
+                        continue
+                    }
                     val outFile = File(dest, rel)
                     val canon = outFile.canonicalPath
                     if (canon == destPath || canon.startsWith(destPath + File.separator)) {
@@ -429,12 +662,14 @@ object RootfsInstaller {
         }
     }
 
-    private fun ensureMergedUsr(rootfs: File) {
+    private fun ensureMergedUsr(rootfs: File): Boolean {
+        var changed = false
         fun fixLink(name: String, targetRel: String, testFile: String) {
             val usrDir = File(rootfs, targetRel)
             val linkPath = File(rootfs, name)
             if (!File(usrDir, testFile).exists()) return
             if (File(linkPath, testFile).exists()) return
+            changed = true
             val isSym = runCatching { java.nio.file.Files.isSymbolicLink(linkPath.toPath()) }.getOrDefault(false)
             if (isSym) {
                 runCatching { linkPath.delete() }
@@ -456,5 +691,6 @@ object RootfsInstaller {
         fixLink("bin", "usr/bin", "bash")
         fixLink("sbin", "usr/sbin", "fdisk")
         // Debian/Ubuntu 的非 merged-usr：/usr/bin/bash 不存在，不受影响
+        return changed
     }
 }

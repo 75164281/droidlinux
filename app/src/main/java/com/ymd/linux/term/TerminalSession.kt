@@ -10,6 +10,7 @@ import com.ymd.linux.core.Binaries
 import com.ymd.linux.core.Container
 import com.ymd.linux.core.Logs
 import com.ymd.linux.core.Pty
+import com.ymd.linux.core.RootfsInstaller
 import com.ymd.linux.core.Runtime
 import com.ymd.linux.core.Settings
 import com.ymd.linux.core.Store
@@ -136,6 +137,17 @@ class TerminalSession(
     private fun startBlocking() {
         Binaries.ensure(ctx)
         emulator.maxHistory = Settings.state.termScrollback
+
+        // 0.1.2：启动前自动识别并修复 rootfs 布局（OCI 容器镜像残留、proot-distro 外层目录、merged-usr 链接）
+        try {
+            val fixed = RootfsInstaller.repairOnLaunch(Store.rootfs(container))
+            if (fixed != null) {
+                Logs.i("终端", "已自动适配 ${container.name} 的 rootfs：$fixed")
+                appendPlain("[系统] 已自动修复 rootfs 布局：$fixed\r\n")
+            }
+        } catch (e: Exception) {
+            Logs.w("终端", "rootfs 自动适配失败：${e.javaClass.simpleName}: ${e.message}")
+        }
 
         val prog: String
         val argv: Array<String>
